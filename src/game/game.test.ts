@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { TICKERS, type Bars } from '../data/market'
-import { battle, playableDays, rivalLoadout, validateLoadout } from './game'
+import { battle, evaluate, playableDays, record, rivalLoadout, validateLoadout } from './game'
 
 const near = (a: number, b: number, eps = 1e-9) => expect(Math.abs(a - b)).toBeLessThan(eps)
 const flat = (p: number): Bars => [p, p, p, p, p, p, p, p]
@@ -146,4 +146,45 @@ test('the battle log has the bell and one line per hourly bar replayed so far', 
   expect(b.log.map((l) => l.time)).toEqual(['09:30', '10:30', '11:30'])
   expect(b.log[1].text).toMatch(/Your NVDA .*−10\.00%.*Musk takes the lead/)
   expect(b.log[2].text).toMatch(/Your NVDA .*\+20\.00%.*You take the lead/)
+})
+
+// Won at local Wed Dec 16 12:00 (Tue's session replayed on Wed), as in the finish-moment test above.
+const winning = { days: { '2026-12-14': d1, '2026-12-15': day({ TSLA: flat(100), NVDA: [10, 15, 18, 22, 5, 5, 5, 5] }) } }
+const saved = { id: 'b', rivalId: 'r', startDay: '2026-12-14', loadout }
+
+test('evaluate: a finishAt in the past means Won or Lost now', () => {
+  expect(evaluate(saved, winning, rival, at(17, 8))).toEqual({ state: 'won', outcome: 'won', finishAt: at(16, 12) })
+  const losing = { days: { '2026-12-14': d1, '2026-12-15': day({ TSLA: [100, 200, 300, 400, 100, 100, 100, 100], NVDA: flat(10) }) } }
+  expect(evaluate(saved, losing, rival, at(17, 8))).toMatchObject({ state: 'lost', outcome: 'lost' })
+})
+
+test('evaluate: a finishAt later today means Live until then', () => {
+  expect(evaluate(saved, winning, rival, at(16, 10))).toEqual({ state: 'live', outcome: 'won', finishAt: at(16, 12) })
+})
+
+test('evaluate: no line crossed in the data means Live with no finishAt', () => {
+  expect(evaluate(saved, { days: { '2026-12-14': d1 } }, rival, at(17, 8))).toEqual({ state: 'live' })
+})
+
+test('a finished Battle stays Won or Lost even if later data would change it', () => {
+  const won = { ...saved, finishAt: at(16, 12), outcome: 'won' as const }
+  expect(evaluate(won, { days: { '2026-12-14': d1 } }, rival, at(17, 8))).toEqual({ state: 'won', outcome: 'won', finishAt: at(16, 12) })
+})
+
+test('the damage report at the finish sums to the total gain', () => {
+  const b = battle(winning, rival, { slots: [{ symbol: 'NVDA', hp: 50 }, { symbol: 'AMD', hp: 20 }], cashHp: 30 }, '2026-12-14', Infinity)
+  expect(b.state).toBe('won')
+  near(b.slots.reduce((t, s) => t + s.totalDollars, 0), b.you.fortune - 200)
+})
+
+test('the record counts Won and Lost Battles, including deleted finished ones, once their finish has passed', () => {
+  const now = at(17, 8)
+  const list = [
+    { ...saved, outcome: 'won' as const, finishAt: at(16, 12) },
+    { ...saved, outcome: 'won' as const, finishAt: at(16, 12), deleted: true },
+    { ...saved, outcome: 'lost' as const, finishAt: at(15, 12) },
+    { ...saved, outcome: 'lost' as const, finishAt: at(18, 12) }, // still Live until Fri
+    saved,
+  ]
+  expect(record(list, now)).toEqual({ won: 2, lost: 1 })
 })

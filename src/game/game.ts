@@ -4,7 +4,12 @@ import { TICKERS, type MarketFile } from '../data/market'
 export type Rival = { id: string; holdings: Record<string, number>; other: number; short?: string }
 export type Slot = { symbol: string; hp: number }
 export type Loadout = { slots: Slot[]; cashHp: number }
-export type Battle = { id: string; rivalId: string; startDay: string; loadout: Loadout }
+export type Outcome = 'won' | 'lost'
+// Stored in localStorage. finishAt/outcome come from evaluate(); deleted keeps a finished Battle in the record.
+export type Battle = {
+  id: string; rivalId: string; startDay: string; loadout: Loadout
+  finishAt?: number; outcome?: Outcome; resultSeen?: boolean; deleted?: boolean
+}
 
 type Side = { fortune: number; dayPct: number; dayDollars: number; totalPct: number }
 export type BattleView = {
@@ -162,4 +167,21 @@ export function battle(market: MarketFile, rival: Rival, loadout: Loadout, start
     ],
     log,
   }
+}
+
+/**
+ * The Battle's finish moment and outcome over all the data, as of `localNow` (see localClock): Won or Lost
+ * once finishAt has passed, Live before it. A Battle already stored as finished keeps its result.
+ */
+export function evaluate(b: Battle, market: MarketFile, rival: Rival, localNow: number): { state: BattleView['state']; finishAt?: number; outcome?: Outcome } {
+  if (b.outcome && b.finishAt! <= localNow) return { state: b.outcome, finishAt: b.finishAt, outcome: b.outcome }
+  const v = battle(market, rival, b.loadout, b.startDay, Infinity)
+  if (v.state === 'live') return { state: 'live' }
+  return { state: v.finishAt! <= localNow ? v.state : 'live', finishAt: v.finishAt, outcome: v.state }
+}
+
+/** Won and Lost counts: every Battle whose finish has passed, deleted ones included. */
+export function record(battles: Battle[], localNow: number) {
+  const done = battles.filter((b) => b.outcome && b.finishAt! <= localNow)
+  return { won: done.filter((b) => b.outcome === 'won').length, lost: done.filter((b) => b.outcome === 'lost').length }
 }

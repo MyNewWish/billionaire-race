@@ -4,22 +4,25 @@ import { localClock, replayOpen, type BattleView } from './game/game'
 import { Back } from './NewBattle'
 
 const signed = (v: number, s: string) => (v >= 0 ? '+' : '−') + s
-const fmtPct = (f: number) => signed(f, `${Math.abs(f * 100).toFixed(2)}%`)
-const fmtUsd = (v: number) => signed(v, `$${(Math.abs(v) / 1e9).toFixed(2)}B`)
-const tone = (v: number) => (v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-muted')
+export const fmtPct = (f: number) => signed(f, `${Math.abs(f * 100).toFixed(2)}%`)
+export const fmtUsd = (v: number) => signed(v, `$${(Math.abs(v) / 1e9).toFixed(2)}B`)
+export const tone = (v: number) => (v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-muted')
 
 const DAY = 864e5
 const pad = (n: number) => String(Math.floor(n)).padStart(2, '0')
 const HOURS = ['09:30', '10:30', '11:30', '12:30', '13:30', '14:30', '16:00']
 
 // view: the Battle at a local wall-clock time (see localClock).
-export function LiveBattle({ view: at, rivalName, onBack }: { view: (localNow: number) => BattleView; rivalName: string; onBack: () => void }) {
+// onFinish: called once the clock passes the Battle's finish moment.
+export function LiveBattle({ view: at, rivalName, onBack, onFinish }: { view: (localNow: number) => BattleView; rivalName: string; onBack: () => void; onFinish: () => void }) {
   const [now, setNow] = useState(() => localClock(new Date()))
   useEffect(() => {
     const id = setInterval(() => setNow(localClock(new Date())), 1000)
     return () => clearInterval(id)
   }, [])
   const view = at(now)
+  const finished = view.state !== 'live'
+  useEffect(() => { if (finished) onFinish() }, [finished, onFinish])
   const sec = (now % DAY) / 1000 // seconds since local midnight
   const into = sec - 9.5 * 3600 // seconds since 09:30
   const today = Math.floor(replayOpen(view.sessionDate) / DAY) === Math.floor(now / DAY)
