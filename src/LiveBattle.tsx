@@ -14,7 +14,8 @@ const HOURS = ['09:30', '10:30', '11:30', '12:30', '13:30', '14:30', '16:00']
 
 // view: the Battle at a local wall-clock time (see localClock).
 // onFinish: called once the clock passes the Battle's finish moment.
-export function LiveBattle({ view: at, rivalName, onBack, onFinish }: { view: (localNow: number) => BattleView; rivalName: string; onBack: () => void; onFinish: () => void }) {
+// nav: the prev/next bar shown under the header (App omits it with one Live Battle).
+export function LiveBattle({ view: at, rivalName, onBack, onFinish, nav }: { view: (localNow: number) => BattleView; rivalName: string; onBack: () => void; onFinish: () => void; nav?: React.ReactNode }) {
   const [now, setNow] = useState(() => localClock(new Date()))
   useEffect(() => {
     const id = setInterval(() => setNow(localClock(new Date())), 1000)
@@ -49,6 +50,7 @@ export function LiveBattle({ view: at, rivalName, onBack, onFinish }: { view: (l
         {view.state === 'live' && <span className="h-2 w-2 rounded bg-[#FF5C5C]" />}
         <span className="font-display text-[15px] font-bold tracking-widest uppercase">{view.state} · Day {view.day} · {date}</span>
       </div>
+      {nav}
       <div className="mt-3.5">
         <div className="flex items-baseline justify-between">
           <div className="font-display text-[34px] font-bold leading-none tabular-nums">{pad(sec / 3600)}:{pad((sec % 3600) / 60)}<span className="text-xl text-muted">:{pad(sec % 60)}</span></div>

@@ -5,10 +5,10 @@ import { playableDays, rivalLoadout, validateLoadout, type Loadout, type Rival }
 
 export type RivalInfo = Rival & { name: string; short: string }
 
-const gold = 'flex h-13 w-full items-center justify-center rounded-xl bg-gold font-display text-[17px] font-bold uppercase tracking-wide text-[#1A1405] disabled:bg-[#2A2410] disabled:text-gold'
+export const gold = 'flex h-13 w-full items-center justify-center rounded-xl bg-gold font-display text-[17px] font-bold uppercase tracking-wide text-[#1A1405] disabled:bg-[#2A2410] disabled:text-gold'
 const fmtB = (v: number) => `$${Math.round(v / 1e9)}B`
 const pct = (f: number) => `${Math.round(f * 100)}%`
-const longDate = (day: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) =>
+export const longDate = (day: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { ...opts, timeZone: 'UTC' })
 
 export function Back({ onClick, label }: { onClick: () => void; label: string }) {
@@ -34,7 +34,7 @@ export function ChooseRival({ rivals, market, onPick, onBack }: { rivals: RivalI
   const day = playableDays(market).at(-1)!
   return (
     <div>
-      {onBack && <Back onClick={onBack} label="Back to your battle" />}
+      {onBack && <Back onClick={onBack} label="Back to your battles" />}
       <Step n={1} title="Choose your rival">
         <p className="mt-1.5 text-sm text-muted">Your stake equals their fortune. Beat their % to win.</p>
       </Step>

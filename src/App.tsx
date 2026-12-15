@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import type { MarketFile } from './data/market'
 import { sync } from './data/sync'
 import rivalsFile from '../data/rivals.json'
-import { battle, evaluate, localClock, record, type Battle } from './game/game'
+import { battle, canStart, deleteBattle, evaluate, liveBattles, localClock, record, type Battle } from './game/game'
+import { Battles, LiveSwitcher } from './Battles'
 import { ChooseDay, ChooseRival, Equip, type RivalInfo } from './NewBattle'
 import { LiveBattle } from './LiveBattle'
 import { Result } from './Result'
@@ -11,8 +12,9 @@ const rivals = rivalsFile.rivals as unknown as RivalInfo[]
 const loadBattles = (): Battle[] => JSON.parse(localStorage.getItem('battles') ?? '[]')
 const saveBattles = (list: Battle[]) => (localStorage.setItem('battles', JSON.stringify(list)), list)
 
-// Which screen is open. #10 adds the Your battles list as the home screen.
+// Which screen is open; 'home' is the Your battles list.
 type Screen =
+  | { name: 'home' }
   | { name: 'rival' }
   | { name: 'day'; rivalId: string }
   | { name: 'equip'; rivalId: string; startDay: string }
@@ -41,21 +43,24 @@ export default function App({ baseline }: { baseline: MarketFile }) {
     return { ...b, finishAt, outcome }
   }
   useEffect(() => { setBattles((list) => saveBattles(list.map(withResult))) }, [market])
-  // shortcut: reopens the newest saved Battle; #10 replaces this with the Your battles list.
-  const [screen, setScreen] = useState<Screen>(() =>
-    battles.length ? { name: 'live', battleId: battles.at(-1)!.id } : { name: 'rival' })
+  const [screen, setScreen] = useState<Screen>({ name: 'home' })
+  const home = () => setScreen({ name: 'home' })
+  const lives = liveBattles(battles, localClock(new Date())).reverse() // newest first, as in the list
   const open = screen.name === 'live' && battles.find((b) => b.id === screen.battleId)
   const done = screen.name === 'result' && battles.find((b) => b.id === screen.battleId)
   const openId = open && open.outcome && open.id
   // Only switch once evaluate has stored the outcome (a sync may still be bringing the data in).
   const toResult = useCallback(() => openId && setScreen({ name: 'result', battleId: openId }), [openId])
 
+  const { won, lost } = record(battles, localClock(new Date()))
   return (
     <div className="mx-auto min-h-screen max-w-[430px] px-4">
       <header className="flex items-center justify-between border-b border-line py-4">
         <h1 className="font-display text-xl font-bold uppercase tracking-wide">
           Beat the <span className="text-gold">Billionaire</span>
         </h1>
+        <div className="flex items-center gap-3">
+        <span className="text-[13px] font-semibold text-muted">{won}W · {lost}L</span>
         {outOfSync === false && (
           <span className="flex items-center gap-1.5 rounded-full bg-[#12301F] px-2 py-1 text-xs font-semibold text-up">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
@@ -68,15 +73,23 @@ export default function App({ baseline }: { baseline: MarketFile }) {
             Out of sync
           </span>
         )}
+        </div>
       </header>
       {outOfSync && lastDay && (
         <p role="status" className="mt-3 rounded-[10px] border border-[#5A4415] bg-[#241C0A] px-3 py-2.5 text-[13px] leading-snug text-[#F3DFAE]">
           Couldn't fetch new data. You can still play every day up to {shortDate(lastDay)}.
         </p>
       )}
+      {screen.name === 'home' && (
+        <Battles battles={battles} rival={rival} canStart={canStart(battles, localClock(new Date()))}
+          view={(b, now) => battle(market, rival(b.rivalId), b.loadout, b.startDay, Math.min(now, b.finishAt ?? Infinity))}
+          onOpen={(b, state) => setScreen(state === 'live' ? { name: 'live', battleId: b.id } : { name: 'result', battleId: b.id })}
+          onDelete={(id) => setBattles(saveBattles(deleteBattle(battles, id, localClock(new Date()))))}
+          onNew={() => setScreen({ name: 'rival' })} />
+      )}
       {screen.name === 'rival' && (
         <ChooseRival rivals={rivals} market={market} onPick={(rivalId) => setScreen({ name: 'day', rivalId })}
-          onBack={battles.length ? () => setScreen({ name: 'live', battleId: battles.at(-1)!.id }) : undefined} />
+          onBack={home} />
       )}
       {screen.name === 'day' && (
         <ChooseDay market={market} onBack={() => setScreen({ name: 'rival' })}
@@ -86,20 +99,25 @@ export default function App({ baseline }: { baseline: MarketFile }) {
         <Equip rival={rival(screen.rivalId)} market={market} startDay={screen.startDay}
           onBack={() => setScreen({ name: 'day', rivalId: screen.rivalId })}
           onFight={(loadout) => {
+            if (!canStart(battles, localClock(new Date()))) return home() // e.g. a Rematch at the cap
             const b = withResult({ id: crypto.randomUUID(), rivalId: screen.rivalId, startDay: screen.startDay, loadout })
             setBattles(saveBattles([...battles, b]))
             setScreen({ name: 'live', battleId: b.id })
           }} />
       )}
       {open && (
-        <LiveBattle rivalName={rival(open.rivalId).short} onBack={() => setScreen({ name: 'rival' })} onFinish={toResult}
+        <LiveBattle rivalName={rival(open.rivalId).short} onBack={home} onFinish={toResult}
+          nav={lives.length > 1 && lives.some((b) => b.id === open.id) && (
+            <LiveSwitcher rivalName={rival(open.rivalId).short} index={lives.findIndex((b) => b.id === open.id)} count={lives.length}
+              onGo={(i) => setScreen({ name: 'live', battleId: lives[i].id })} />
+          )}
           view={(now) => battle(market, rival(open.rivalId), open.loadout, open.startDay, now)} />
       )}
       {done && (
         // Frozen at the stored finish moment.
         <Result rivalName={rival(done.rivalId).short} outcome={done.outcome!} record={record(battles, localClock(new Date()))}
           view={battle(market, rival(done.rivalId), done.loadout, done.startDay, done.finishAt!)}
-          onBack={() => setScreen({ name: 'rival' })} onRematch={() => setScreen({ name: 'day', rivalId: done.rivalId })} />
+          onBack={home} onRematch={() => setScreen({ name: 'day', rivalId: done.rivalId })} />
       )}
     </div>
   )

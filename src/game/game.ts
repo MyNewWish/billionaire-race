@@ -185,3 +185,14 @@ export function record(battles: Battle[], localNow: number) {
   const done = battles.filter((b) => b.outcome && b.finishAt! <= localNow)
   return { won: done.filter((b) => b.outcome === 'won').length, lost: done.filter((b) => b.outcome === 'lost').length }
 }
+
+const finished = (b: Battle, localNow: number) => !!b.outcome && b.finishAt! <= localNow
+
+/** Deleting a Live Battle drops it (no win, no loss); a finished one is flagged `deleted` so the record keeps it. */
+export const deleteBattle = (battles: Battle[], id: string, localNow: number) =>
+  battles.flatMap((b) => (b.id !== id ? [b] : finished(b, localNow) ? [{ ...b, deleted: true }] : []))
+
+/** Battles still Live at localNow (not finished, not deleted), in list order. */
+export const liveBattles = (battles: Battle[], localNow: number) => battles.filter((b) => !b.deleted && !finished(b, localNow))
+export const MAX_LIVE = 5
+export const canStart = (battles: Battle[], localNow: number) => liveBattles(battles, localNow).length < MAX_LIVE

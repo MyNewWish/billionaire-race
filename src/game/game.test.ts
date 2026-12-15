@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { TICKERS, type Bars } from '../data/market'
-import { battle, evaluate, playableDays, record, rivalLoadout, validateLoadout } from './game'
+import { battle, canStart, deleteBattle, evaluate, liveBattles, playableDays, record, rivalLoadout, validateLoadout } from './game'
 
 const near = (a: number, b: number, eps = 1e-9) => expect(Math.abs(a - b)).toBeLessThan(eps)
 const flat = (p: number): Bars => [p, p, p, p, p, p, p, p]
@@ -187,4 +187,35 @@ test('the record counts Won and Lost Battles, including deleted finished ones, o
     saved,
   ]
   expect(record(list, now)).toEqual({ won: 2, lost: 1 })
+})
+
+test('deleting a Live Battle drops it and it counts as neither a win nor a loss', () => {
+  const now = at(17, 8)
+  const list = [{ ...saved, id: 'a', outcome: 'won' as const, finishAt: at(18, 12) }, { ...saved, id: 'b' }]
+  const after = deleteBattle(list, 'a', now)
+  expect(after.map((b) => b.id)).toEqual(['b'])
+  expect(record(after, at(19, 8))).toEqual({ won: 0, lost: 0 })
+})
+
+test('deleting a finished Battle keeps it in the record', () => {
+  const now = at(17, 8)
+  const list = [{ ...saved, id: 'a', outcome: 'lost' as const, finishAt: at(16, 12) }]
+  const after = deleteBattle(list, 'a', now)
+  expect(after).toMatchObject([{ id: 'a', deleted: true }])
+  expect(record(after, now)).toEqual({ won: 0, lost: 1 })
+})
+
+test('at most 5 Battles can be Live; finished and deleted ones do not count', () => {
+  const now = at(17, 8)
+  const live = ['1', '2', '3', '4', '5'].map((id) => ({ ...saved, id }))
+  const won = { ...saved, id: 'w', outcome: 'won' as const, finishAt: at(16, 12) }
+  expect(canStart(live.slice(0, 4), now)).toBe(true)
+  expect(canStart(live, now)).toBe(false)
+  expect(liveBattles([...live, won], now).map((b) => b.id)).toEqual(['1', '2', '3', '4', '5'])
+  expect(canStart([...live.slice(0, 4), won], now)).toBe(true)
+  // Works again once one finishes (its finishAt passes) or is deleted.
+  const finishing = [...live.slice(0, 4), { ...saved, id: '5', outcome: 'won' as const, finishAt: at(17, 12) }]
+  expect(canStart(finishing, now)).toBe(false)
+  expect(canStart(finishing, at(17, 13))).toBe(true)
+  expect(canStart(deleteBattle(live, '3', now), now)).toBe(true)
 })
