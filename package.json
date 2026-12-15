@@ -7,7 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "data": "node scripts/fetch-market.mjs"
+    "data": "node scripts/update-data.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
