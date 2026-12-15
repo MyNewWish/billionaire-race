@@ -1,0 +1,29 @@
+{
+  "note": "Rough public estimates, not official figures. Worth = sum(shares x price) + other. 'other' is a fixed estimate for private stakes, cash and assets we can't price daily. Correct these against the Forbes or Bloomberg lists; the game reads this file as-is.",
+  "rivals": [
+    { "id": "musk", "name": "Elon Musk", "short": "Musk", "color": "#d7263d",
+      "holdings": { "TSLA": 715000000 }, "other": 400e9,
+      "otherNote": "SpaceX and xAI private stakes (estimate)", "holdingsNote": "Tesla shares plus the 2018 options, about 715M" },
+    { "id": "bezos", "name": "Jeff Bezos", "short": "Bezos", "color": "#e07a10",
+      "holdings": { "AMZN": 880000000 }, "other": 30e9,
+      "otherNote": "Blue Origin, cash and other (estimate)", "holdingsNote": "About 8% of Amazon" },
+    { "id": "zuckerberg", "name": "Mark Zuckerberg", "short": "Zuckerberg", "color": "#1d63d8",
+      "holdings": { "META": 345000000 }, "other": 10e9,
+      "otherNote": "Cash and other (estimate)", "holdingsNote": "About 13% of Meta" },
+    { "id": "ellison", "name": "Larry Ellison", "short": "Ellison", "color": "#b5179e",
+      "holdings": { "ORCL": 1160000000 }, "other": 40e9,
+      "otherNote": "Other stakes and property (estimate)", "holdingsNote": "About 41% of Oracle" },
+    { "id": "page", "name": "Larry Page", "short": "Page", "color": "#0f9d58",
+      "holdings": { "GOOGL": 720000000 }, "other": 10e9,
+      "otherNote": "Cash and other (estimate)", "holdingsNote": "About 6% of Alphabet" },
+    { "id": "huang", "name": "Jensen Huang", "short": "Huang", "color": "#5e8c00",
+      "holdings": { "NVDA": 860000000 }, "other": 5e9,
+      "otherNote": "Cash and other (estimate)", "holdingsNote": "About 3.5% of Nvidia" },
+    { "id": "buffett", "name": "Warren Buffett", "short": "Buffett", "color": "#6b4f2a",
+      "holdings": { "BRK-B": 297000000 }, "other": 0,
+      "otherNote": "", "holdingsNote": "About 198,000 class A shares, counted as class B (1 A = 1,500 B)" },
+    { "id": "gates", "name": "Bill Gates", "short": "Gates", "color": "#00838f",
+      "holdings": { "MSFT": 100000000 }, "other": 65e9,
+      "otherNote": "Cascade Investment's mixed portfolio (estimate, held flat)", "holdingsNote": "Microsoft shares (estimate)" }
+  ]
+}

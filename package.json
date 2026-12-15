@@ -1,0 +1,11 @@
+{
+  "name": "billionaire-race",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "data": "node scripts/fetch-market.mjs",
+    "build": "node scripts/build-single.mjs",
+    "serve": "npx --yes http-server -c-1 -p 8080 ."
+  }
+}
