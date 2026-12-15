@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+
+/* Arena palette and fonts from the UX mockup; use as bg-ground, text-gold, font-display, ... */
+@theme {
+  --color-ground: #0b1020;
+  --color-panel: #151c30;
+  --color-line: #222b45;
+  --color-text: #e8ecf7;
+  --color-muted: #9aa5c4;
+  --color-you: #4da3ff;
+  --color-rival: #ff8a3d;
+  --color-gold: #f5c542;
+  --color-up: #6be39a;
+  --color-down: #ff8a8a;
+  --font-display: 'Chakra Petch', sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+}
+
+body {
+  @apply bg-ground text-text font-sans antialiased;
+}
