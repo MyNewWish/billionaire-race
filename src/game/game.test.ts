@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { TICKERS, type Bars } from '../data/market'
-import { battle, canStart, deleteBattle, evaluate, liveBattles, playableDays, record, rivalLoadout, validateLoadout } from './game'
+import { battle, canStart, deleteBattle, evaluate, liveBattles, pendingResults, playableDays, record, rivalLoadout, validateLoadout } from './game'
 
 const near = (a: number, b: number, eps = 1e-9) => expect(Math.abs(a - b)).toBeLessThan(eps)
 const flat = (p: number): Bars => [p, p, p, p, p, p, p, p]
@@ -218,4 +218,22 @@ test('at most 5 Battles can be Live; finished and deleted ones do not count', ()
   expect(canStart(finishing, now)).toBe(false)
   expect(canStart(finishing, at(17, 13))).toBe(true)
   expect(canStart(deleteBattle(live, '3', now), now)).toBe(true)
+})
+
+test('a Battle that finished while the app was closed has a result card waiting', () => {
+  const done = { ...saved, outcome: 'won' as const, finishAt: at(16, 12) }
+  expect(pendingResults([saved, done], at(17, 8))).toEqual([done])
+})
+
+test('no card once it was dismissed, nor before the finish moment', () => {
+  const seen = { ...saved, outcome: 'won' as const, finishAt: at(16, 12), resultSeen: true }
+  const later = { ...saved, outcome: 'lost' as const, finishAt: at(18, 12) }
+  expect(pendingResults([seen, later], at(17, 8))).toEqual([])
+})
+
+test('several waiting cards come in finish order', () => {
+  const a = { ...saved, id: 'a', outcome: 'won' as const, finishAt: at(16, 12) }
+  const b = { ...saved, id: 'b', outcome: 'lost' as const, finishAt: at(15, 12) }
+  const c = { ...saved, id: 'c', outcome: 'won' as const, finishAt: at(17, 8) }
+  expect(pendingResults([a, b, c], at(17, 8)).map((x) => x.id)).toEqual(['b', 'a', 'c'])
 })

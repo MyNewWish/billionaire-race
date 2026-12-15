@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { MarketFile } from './data/market'
 import { sync } from './data/sync'
 import rivalsFile from '../data/rivals.json'
-import { battle, canStart, deleteBattle, evaluate, liveBattles, localClock, record, type Battle } from './game/game'
+import { battle, canStart, deleteBattle, evaluate, liveBattles, localClock, pendingResults, record, type Battle } from './game/game'
 import { Battles, LiveSwitcher } from './Battles'
 import { ChooseDay, ChooseRival, Equip, type RivalInfo } from './NewBattle'
 import { LiveBattle } from './LiveBattle'
-import { Result } from './Result'
+import { Result, ResultCard } from './Result'
 
 const rivals = rivalsFile.rivals as unknown as RivalInfo[]
 const loadBattles = (): Battle[] => JSON.parse(localStorage.getItem('battles') ?? '[]')
@@ -45,14 +45,16 @@ export default function App({ baseline }: { baseline: MarketFile }) {
   useEffect(() => { setBattles((list) => saveBattles(list.map(withResult))) }, [market])
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   const home = () => setScreen({ name: 'home' })
-  const lives = liveBattles(battles, localClock(new Date())).reverse() // newest first, as in the list
   const open = screen.name === 'live' && battles.find((b) => b.id === screen.battleId)
   const done = screen.name === 'result' && battles.find((b) => b.id === screen.battleId)
-  const openId = open && open.outcome && open.id
-  // Only switch once evaluate has stored the outcome (a sync may still be bringing the data in).
-  const toResult = useCallback(() => openId && setScreen({ name: 'result', battleId: openId }), [openId])
+  // Result cards: checked every second so a card pops up as the clock passes finishAt.
+  const [now, setNow] = useState(() => localClock(new Date()))
+  useEffect(() => { const id = setInterval(() => setNow(localClock(new Date())), 1000); return () => clearInterval(id) }, [])
+  const card = pendingResults(battles, now)[0]
+  const seen = (id: string) => setBattles((list) => saveBattles(list.map((b) => (b.id === id ? { ...b, resultSeen: true } : b))))
 
-  const { won, lost } = record(battles, localClock(new Date()))
+  const lives = liveBattles(battles, now).reverse() // newest first, as in the list
+  const { won, lost } = record(battles, now)
   return (
     <div className="mx-auto min-h-screen max-w-[430px] px-4">
       <header className="flex items-center justify-between border-b border-line py-4">
@@ -106,7 +108,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
           }} />
       )}
       {open && (
-        <LiveBattle rivalName={rival(open.rivalId).short} onBack={home} onFinish={toResult}
+        <LiveBattle rivalName={rival(open.rivalId).short} onBack={home} 
           nav={lives.length > 1 && lives.some((b) => b.id === open.id) && (
             <LiveSwitcher rivalName={rival(open.rivalId).short} index={lives.findIndex((b) => b.id === open.id)} count={lives.length}
               onGo={(i) => setScreen({ name: 'live', battleId: lives[i].id })} />
@@ -118,6 +120,12 @@ export default function App({ baseline }: { baseline: MarketFile }) {
         <Result rivalName={rival(done.rivalId).short} outcome={done.outcome!} record={record(battles, localClock(new Date()))}
           view={battle(market, rival(done.rivalId), done.loadout, done.startDay, done.finishAt!)}
           onBack={home} onRematch={() => setScreen({ name: 'day', rivalId: done.rivalId })} />
+      )}
+      {card && (
+        <ResultCard key={card.id} rivalName={rival(card.rivalId).short} outcome={card.outcome!} record={record(battles, now)}
+          view={battle(market, rival(card.rivalId), card.loadout, card.startDay, card.finishAt!)} onClose={() => seen(card.id)}
+          onBack={() => (seen(card.id), home())}
+          onRematch={() => (seen(card.id), setScreen({ name: 'day', rivalId: card.rivalId }))} />
       )}
     </div>
   )

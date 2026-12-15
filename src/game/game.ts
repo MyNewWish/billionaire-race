@@ -196,3 +196,7 @@ export const deleteBattle = (battles: Battle[], id: string, localNow: number) =>
 export const liveBattles = (battles: Battle[], localNow: number) => battles.filter((b) => !b.deleted && !finished(b, localNow))
 export const MAX_LIVE = 5
 export const canStart = (battles: Battle[], localNow: number) => liveBattles(battles, localNow).length < MAX_LIVE
+
+/** Battles whose Victory/Defeated card still has to pop up: finish passed, card not dismissed. */
+export const pendingResults = (battles: Battle[], localNow: number) =>
+  battles.filter((b) => b.finishAt! <= localNow && !b.resultSeen).sort((a, b) => a.finishAt! - b.finishAt!)

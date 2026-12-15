@@ -1,4 +1,5 @@
 // Victory / Defeated result page: the Battle frozen at its finish moment.
+import { useEffect, useRef, type ComponentProps } from 'react'
 import type { BattleView, Outcome } from './game/game'
 import { fmtPct, fmtUsd, tone } from './LiveBattle'
 import { Back } from './NewBattle'
@@ -79,5 +80,23 @@ export function Result({ view, outcome, rivalName, record, onBack, onRematch }: 
         <button onClick={onBack} className={won ? fill : outline}>All battles</button>
       </div>
     </div>
+  )
+}
+
+// One-time Victory/Defeated card over any screen. Native modal dialog: focus moves in, background inert, Escape closes.
+export function ResultCard({ onClose, ...result }: ComponentProps<typeof Result> & { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => ref.current?.showModal(), [])
+  return (
+    <dialog ref={ref} aria-label={result.outcome === 'won' ? 'Victory' : 'Defeated'}
+      onCancel={(e) => (e.preventDefault(), onClose())}
+      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-[400px] overflow-y-auto rounded-2xl border border-line bg-ground px-4 pt-2 text-text backdrop:bg-black/70">
+      <div className="flex justify-end">
+        <button onClick={onClose} aria-label="Close" className="flex size-11 items-center justify-center rounded-full text-muted hover:text-text">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+      <Result {...result} />
+    </dialog>
   )
 }
