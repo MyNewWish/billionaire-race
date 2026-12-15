@@ -1,7 +1,7 @@
 // Game core (seam 1): pure functions, no React, no storage. Vocabulary: GLOSSARY.md.
 import { TICKERS, type MarketFile } from '../data/market'
 
-export type Rival = { id: string; holdings: Record<string, number>; other: number }
+export type Rival = { id: string; holdings: Record<string, number>; other: number; short?: string }
 export type Slot = { symbol: string; hp: number }
 export type Loadout = { slots: Slot[]; cashHp: number }
 export type Battle = { id: string; rivalId: string; startDay: string; loadout: Loadout }
@@ -15,7 +15,8 @@ export type BattleView = {
   you: Side
   rival: Side
   slots: { symbol: string; hp: number; dayPct: number; totalPct: number; totalDollars: number }[] // incl. CASH
-  log: string[]
+  log: { time: string; text: string }[] // the current session's hourly lines, oldest first
+  finishAt?: number // local wall-clock ms (see localClock) of the moment Won/Lost
 }
 
 const worth = (rival: Rival, price: (s: string) => number) =>
@@ -50,45 +51,106 @@ export function validateLoadout({ slots, cashHp }: Loadout): string | null {
   return null
 }
 
+const MIN = 60_000
+// Minutes after 09:30 of the open and the 7 hourly bar closes (the last bar is 15:30-16:00).
+const POINTS = [0, 60, 120, 180, 240, 300, 360, 390]
+
+/** Local wall clock in ms: the local date and time written as if UTC. The time base of battle(). */
+export const localClock = (d: Date) => d.getTime() - d.getTimezoneOffset() * MIN
+
 /**
- * The Battle as of `now`. Both sides start at the rival's worth at the start day's open; your slots are
- * bought at that open by HP share and held. Won/Lost at the first bar crossing 150% / 50%, frozen after.
- * A ticker missing on a day holds its last price.
- * shortcut: ignores `now` and counts every session in the data at its close, without smoothing; #7 adds
- * the one-day-late local clock mapping, smoothing and ticking.
+ * Local 09:30 (wall-clock ms) of the day session `s` replays on: the next weekday after `s`.
+ * shortcut: no US holiday calendar, so the session before a holiday replays on the holiday and the
+ * day after it holds; add a holiday list if players notice.
  */
-export function battle(market: MarketFile, rival: Rival, loadout: Loadout, startDay: string, now: Date): BattleView {
-  void now
+export function replayOpen(s: string) {
+  const d = new Date(`${s}T09:30:00Z`)
+  do d.setUTCDate(d.getUTCDate() + 1)
+  while (d.getUTCDay() % 6 === 0)
+  return d.getTime()
+}
+
+const hhmm = (t: number) => new Date(t).toISOString().slice(11, 16)
+const pct = (f: number) => (f >= 0 ? '+' : '−') + `${Math.abs(f * 100).toFixed(2)}%`
+type Prices = Record<string, number>
+
+/**
+ * The Battle as of `localNow` (see localClock; Infinity = every session in the data fully replayed).
+ * Both sides start at the rival's worth at the start day's open; your slots are bought at that open by
+ * HP share and held. Session S replays on replayOpen(S) from 09:30 to 16:00, prices linearly
+ * interpolated between the open and the hourly bars; before 09:30 the previous close holds, after 16:00
+ * the close. Won/Lost at the first moment the smoothed ratio reaches 150% / 50% (finishAt), frozen after.
+ * A ticker missing on a day holds its last price.
+ */
+export function battle(market: MarketFile, rival: Rival, loadout: Loadout, startDay: string, localNow: number): BattleView {
   const days = Object.keys(market.days).filter((d) => d >= startDay).sort()
-  const last: Record<string, number> = Object.fromEntries(Object.entries(market.days[startDay]).map(([s, b]) => [s, b[0]])) // start open
+  const last: Prices = Object.fromEntries(Object.entries(market.days[startDay]).map(([s, b]) => [s, b[0]])) // start open
   const start = worth(rival, (s) => last[s])
   const shares = loadout.slots.map((s) => (start * s.hp) / 100 / last[s.symbol])
   const cash = (start * loadout.cashHp) / 100
-  const you = (p: Record<string, number>) => loadout.slots.reduce((v, s, i) => v + shares[i] * p[s.symbol], cash)
+  const you = (p: Prices) => loadout.slots.reduce((v, s, i) => v + shares[i] * p[s.symbol], cash)
+  const them = (p: Prices) => worth(rival, (s) => p[s])
+  const lerp = (a: Prices, b: Prices, f: number) => Object.fromEntries(Object.keys(b).map((s) => [s, a[s] + (b[s] - a[s]) * f]))
+  const name = rival.short ?? 'Rival'
 
   let prev = { ...last } // prices at the previous close (the start open for day 1)
   let prices = { ...last }
   let state: BattleView['state'] = 'live'
+  let finishAt: number | undefined
   let n = 0
+  let log: BattleView['log'] = []
   for (const d of days) {
-    prev = { ...prices }
+    const t0 = replayOpen(d)
+    if (state !== 'live' || t0 - 570 * MIN > localNow) break // finished, or the replay day hasn't begun
     n++
-    for (let i = 0; i < 8 && state === 'live'; i++) {
-      for (const [s, b] of Object.entries(market.days[d])) prices[s] = b[i]
-      const r = you(prices) / worth(rival, (s) => prices[s])
-      if (r >= 1.5) state = 'won'
-      else if (r <= 0.5) state = 'lost'
+    prev = { ...prices }
+    log = []
+    let lead = Math.sign(you(prices) / them(prices) - 1) // who leads (1 you, -1 the rival) at the last logged point
+    let a = prices
+    for (let i = 0; i < 8; i++) {
+      const b = { ...a }
+      for (const [s, bars] of Object.entries(market.days[d])) b[s] = bars[i]
+      const from = t0 + POINTS[i ? i - 1 : 0] * MIN, to = t0 + POINTS[i] * MIN // i = 0: the overnight jump at 09:30
+      // you - k * rival is linear along a segment, so the crossing point solves exactly.
+      for (const [k, won] of [[1.5, true], [0.5, false]] as const) {
+        const ga = you(a) - k * them(a), gb = you(b) - k * them(b)
+        if (won ? gb < 0 : gb > 0) continue
+        const at = from + (to - from) * (ga / (ga - gb))
+        if (at > localNow) continue
+        state = won ? 'won' : 'lost'
+        finishAt = at
+        prices = lerp(a, b, ga / (ga - gb))
+        log.push({ time: hhmm(at), text: won ? `You reach 150% of ${name}'s fortune. Victory!` : `You fall to 50% of ${name}'s fortune. Defeated.` })
+        break
+      }
+      if (state !== 'live') break
+      const f = localNow >= to ? 1 : localNow <= from ? 0 : (localNow - from) / (to - from)
+      prices = lerp(a, b, f)
+      if (f < 1) break
+      if (i === 0) log.push({ time: '09:30', text: 'The bell rings. Both loadouts are locked.' })
+      else {
+        const movers = [
+          ...loadout.slots.map((s) => ({ who: 'Your', s: s.symbol })),
+          ...Object.keys(rival.holdings).map((s) => ({ who: `${name}'s`, s })),
+        ].map((m) => ({ ...m, move: b[m.s] / prev[m.s] - 1 }))
+        const top = movers.sort((x, y) => Math.abs(y.move) - Math.abs(x.move))[0]
+        const r = Math.sign(you(b) / them(b) - 1)
+        const text = (top ? `${top.who} ${top.s} ${top.move >= 0 ? 'climbs to' : 'drops to'} ${pct(top.move)} today.` : 'All quiet.')
+          + (r !== lead && r ? (r > 0 ? ' You take the lead.' : ` ${name} takes the lead.`) : '')
+        log.push({ time: hhmm(to), text })
+        lead = r
+      }
+      a = b
     }
-    if (state !== 'live') break
   }
-  const side = (f: (p: Record<string, number>) => number): Side => {
+  const side = (f: (p: Prices) => number): Side => {
     const fortune = f(prices), before = f(prev)
     return { fortune, dayPct: fortune / before - 1, dayDollars: fortune - before, totalPct: fortune / start - 1 }
   }
   const y = side(you)
   return {
-    state, day: n, sessionDate: days[n - 1], ratio: y.fortune / worth(rival, (s) => prices[s]),
-    you: y, rival: side((p) => worth(rival, (s) => p[s])),
+    state, day: Math.max(n, 1), sessionDate: days[Math.max(n, 1) - 1], ratio: y.fortune / them(prices), finishAt,
+    you: y, rival: side(them),
     slots: [
       ...loadout.slots.map((s, i) => ({
         symbol: s.symbol, hp: s.hp,
@@ -98,6 +160,6 @@ export function battle(market: MarketFile, rival: Rival, loadout: Loadout, start
       })),
       { symbol: 'CASH', hp: loadout.cashHp, dayPct: 0, totalPct: 0, totalDollars: 0 },
     ],
-    log: [],
+    log,
   }
 }

@@ -1,5 +1,6 @@
-// Live battle screen. Static figures for the moment it opens; #7 adds the clock, ticking and battle log.
-import type { BattleView } from './game/game'
+// Live battle screen: reads the Battle at the local clock, once a second.
+import { useEffect, useState } from 'react'
+import { localClock, replayOpen, type BattleView } from './game/game'
 import { Back } from './NewBattle'
 
 const signed = (v: number, s: string) => (v >= 0 ? '+' : '−') + s
@@ -7,7 +8,25 @@ const fmtPct = (f: number) => signed(f, `${Math.abs(f * 100).toFixed(2)}%`)
 const fmtUsd = (v: number) => signed(v, `$${(Math.abs(v) / 1e9).toFixed(2)}B`)
 const tone = (v: number) => (v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-muted')
 
-export function LiveBattle({ view, rivalName, onBack }: { view: BattleView; rivalName: string; onBack: () => void }) {
+const DAY = 864e5
+const pad = (n: number) => String(Math.floor(n)).padStart(2, '0')
+const HOURS = ['09:30', '10:30', '11:30', '12:30', '13:30', '14:30', '16:00']
+
+// view: the Battle at a local wall-clock time (see localClock).
+export function LiveBattle({ view: at, rivalName, onBack }: { view: (localNow: number) => BattleView; rivalName: string; onBack: () => void }) {
+  const [now, setNow] = useState(() => localClock(new Date()))
+  useEffect(() => {
+    const id = setInterval(() => setNow(localClock(new Date())), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const view = at(now)
+  const sec = (now % DAY) / 1000 // seconds since local midnight
+  const into = sec - 9.5 * 3600 // seconds since 09:30
+  const today = Math.floor(replayOpen(view.sessionDate) / DAY) === Math.floor(now / DAY)
+  const left = 6.5 * 3600 - into
+  const bell = !today ? 'No replay today' : into < 0 ? 'Bell at 09:30' : left > 0 ? `Bell at 16:00 · ${Math.floor(left / 3600)}h ${pad((left % 3600) / 60)}m left` : 'Closed'
+  const done = today ? Math.min(1, Math.max(0, into / (6.5 * 3600))) : 1
+  const hour = today && into >= 0 && left > 0 ? HOURS[Math.min(6, Math.floor(into / 3600))] : ''
   const date = new Date(`${view.sessionDate}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   // Progress bar: 50% at the left edge, 100% in the middle, 150% at the right.
   const pos = Math.min(100, Math.max(0, (view.ratio - 0.5) * 100))
@@ -26,6 +45,16 @@ export function LiveBattle({ view, rivalName, onBack }: { view: BattleView; riva
         <Back onClick={onBack} label="Back to battles" />
         {view.state === 'live' && <span className="h-2 w-2 rounded bg-[#FF5C5C]" />}
         <span className="font-display text-[15px] font-bold tracking-widest uppercase">{view.state} · Day {view.day} · {date}</span>
+      </div>
+      <div className="mt-3.5">
+        <div className="flex items-baseline justify-between">
+          <div className="font-display text-[34px] font-bold leading-none tabular-nums">{pad(sec / 3600)}:{pad((sec % 3600) / 60)}<span className="text-xl text-muted">:{pad(sec % 60)}</span></div>
+          <div className="text-[13px] text-muted">{bell}</div>
+        </div>
+        <div className="mt-3 h-2 rounded bg-line"><div className="h-2 rounded bg-gold" style={{ width: `${done * 100}%` }} /></div>
+        <div className="mt-1.5 flex justify-between text-[11px] text-[#7F8AAD]">
+          {HOURS.map((h) => <span key={h} className={h === hour ? 'font-bold text-gold' : ''}>{h}</span>)}
+        </div>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2.5">
         {card('You', view.you, true, view.ratio > 1)}
@@ -56,6 +85,16 @@ export function LiveBattle({ view, rivalName, onBack }: { view: BattleView; riva
           Locked at open
         </span>
       </div>
+      {view.log.length > 0 && <>
+        <div className="mt-4 font-display text-sm font-bold tracking-wider">BATTLE LOG</div>
+        <div className="mt-2 flex flex-col gap-1.5 pb-6 text-[13px] leading-snug">
+          {[...view.log].reverse().map((l, i) => (
+            <div key={l.time + l.text} className="flex gap-2.5 rounded-lg bg-panel px-2.5 py-2">
+              <span className={`font-bold ${i ? 'text-[#7F8AAD]' : 'text-gold'}`}>{l.time}</span><span>{l.text}</span>
+            </div>
+          ))}
+        </div>
+      </>}
     </div>
   )
 }

@@ -41,7 +41,7 @@ test('validateLoadout accepts up to 5 distinct slots plus Cash summing to 100 in
 // You: 50 HP NVDA (open 10 -> 10 shares) + 50 HP Cash.
 const rival = { id: 'r', holdings: { TSLA: 1 }, other: 100 }
 const loadout = { slots: [{ symbol: 'NVDA', hp: 50 }], cashHp: 50 }
-const now = new Date('2026-12-20T12:00:00Z')
+const now = Date.UTC(2026, 11, 20, 12) // local wall clock (Sun Dec 20 noon): every session so far has replayed
 const d1 = day({ TSLA: flat(100), NVDA: flat(10) })
 
 test('battle is Live part-way, with day number, ratio and day/total moves for both sides', () => {
@@ -89,4 +89,61 @@ test('a ticker missing on a day holds its last price', () => {
   expect(b.day).toBe(2)
   near(b.you.fortune, 220)
   near(b.you.dayPct, 0)
+})
+
+// Local wall clock in ms (local fields written as UTC), the time base battle() reads.
+const at = (day: number, h: number, m = 0) => Date.UTC(2026, 11, day, h, m)
+
+test('a session replays on the next weekday: previous close before 09:30, smoothed during, close after 16:00', () => {
+  const market = { days: { '2026-12-14': day({ TSLA: flat(100), NVDA: [10, 12, 12, 12, 12, 12, 12, 14] }) } }
+  const view = (t: number) => battle(market, rival, loadout, '2026-12-14', t) // Mon Dec 14 replays Tue Dec 15
+  const pre = view(at(15, 9, 0))
+  expect([pre.state, pre.day, pre.sessionDate]).toEqual(['live', 1, '2026-12-14'])
+  near(pre.you.fortune, 200)
+  near(pre.you.dayPct, 0)
+  near(view(at(15, 10, 0)).you.fortune, 210) // halfway from the open (10) to the 10:30 bar (12)
+  near(view(at(15, 15, 45)).you.fortune, 230) // halfway from the 15:30 bar (12) to the 16:00 close (14)
+  near(view(at(15, 17, 0)).you.fortune, 240)
+  near(view(at(15, 17, 0)).you.dayDollars, 40)
+})
+
+test('a value halfway between two hourly bars is halfway between their prices, to the second', () => {
+  const market = { days: { '2026-12-14': day({ TSLA: flat(100), NVDA: [10, 10, 10, 16, 10, 10, 10, 10] }) } }
+  const b = battle(market, rival, loadout, '2026-12-14', at(15, 11, 30) + 20 * 60_000 + 30_000) // 11:50:30
+  near(b.slots[0].dayPct, (10 + 6 * (20.5 / 60)) / 10 - 1)
+})
+
+test('day N is the Nth session from the start day; a past start day catches up at once', () => {
+  const market = { days: {
+    '2026-12-11': day({ TSLA: flat(100), NVDA: flat(10) }), // Fri, replays Mon
+    '2026-12-14': day({ TSLA: flat(100), NVDA: [10, 10, 10, 10, 10, 10, 10, 11] }), // Mon, replays Tue
+    '2026-12-15': day({ TSLA: flat(100), NVDA: [11, 11, 11, 11, 11, 11, 11, 13] }), // Tue, replays Wed
+  } }
+  const view = (t: number) => battle(market, rival, loadout, '2026-12-11', t)
+  expect([view(at(12, 12)).day, view(at(12, 12)).sessionDate]).toEqual([1, '2026-12-11']) // Sat: day 1 not yet replayed
+  const caught = view(at(16, 8)) // Wed before the open: days 1 and 2 counted, day 3 at the previous close
+  expect([caught.day, caught.sessionDate]).toEqual([3, '2026-12-15'])
+  near(caught.you.fortune, 210)
+  near(caught.you.dayPct, 0)
+  const after = view(at(17, 8)) // Thu: no newer session yet, day 3 holds its close
+  expect(after.day).toBe(3)
+  near(after.you.fortune, 230)
+})
+
+test('the finish moment is found on the smoothed curve, and battle() read at finishAt is on the line', () => {
+  const market = { days: { '2026-12-14': d1, '2026-12-15': day({ TSLA: flat(100), NVDA: [10, 15, 18, 22, 5, 5, 5, 5] }) } }
+  const finishAt = at(16, 12) // NVDA 20 = ratio 1.5, halfway from the 11:30 bar to the 12:30 bar of Tue's replay on Wed
+  expect(battle(market, rival, loadout, '2026-12-14', finishAt - 1000).state).toBe('live')
+  const b = battle(market, rival, loadout, '2026-12-14', finishAt)
+  expect([b.state, b.finishAt]).toEqual(['won', finishAt])
+  near(b.ratio, 1.5)
+  expect(battle(market, rival, loadout, '2026-12-14', Infinity).finishAt).toBe(finishAt)
+})
+
+test('the battle log has the bell and one line per hourly bar replayed so far', () => {
+  const market = { days: { '2026-12-14': day({ TSLA: flat(100), NVDA: [10, 9, 12, 12, 12, 12, 12, 12] }) } }
+  const b = battle({ ...market }, { ...rival, short: 'Musk' }, loadout, '2026-12-14', at(15, 12))
+  expect(b.log.map((l) => l.time)).toEqual(['09:30', '10:30', '11:30'])
+  expect(b.log[1].text).toMatch(/Your NVDA .*−10\.00%.*Musk takes the lead/)
+  expect(b.log[2].text).toMatch(/Your NVDA .*\+20\.00%.*You take the lead/)
 })

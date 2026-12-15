@@ -82,7 +82,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
       )}
       {open && (
         <LiveBattle rivalName={rival(open.rivalId).short} onBack={() => setScreen({ name: 'rival' })}
-          view={battle(market, rival(open.rivalId), open.loadout, open.startDay, new Date())} />
+          view={(now) => battle(market, rival(open.rivalId), open.loadout, open.startDay, now)} />
       )}
     </div>
   )
