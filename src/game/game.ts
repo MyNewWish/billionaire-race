@@ -185,3 +185,7 @@ export function record(battles: Battle[], localNow: number) {
   const done = battles.filter((b) => b.outcome && b.finishAt! <= localNow)
   return { won: done.filter((b) => b.outcome === 'won').length, lost: done.filter((b) => b.outcome === 'lost').length }
 }
+
+/** Battles whose Victory/Defeated card still has to pop up: finish passed, card not dismissed. */
+export const pendingResults = (battles: Battle[], localNow: number) =>
+  battles.filter((b) => b.finishAt! <= localNow && !b.resultSeen).sort((a, b) => a.finishAt! - b.finishAt!)
