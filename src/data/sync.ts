@@ -26,10 +26,22 @@ function lastSession(t: Date): string {
   return d.toISOString().slice(0, 10)
 }
 
+/** The bundled Baseline with the cached Delta merged in: available at once, before any fetch. */
+export function cachedMarket(bundledBaseline: MarketFile, storage: Storage): MarketFile {
+  const delta: MarketFile = JSON.parse(storage.getItem('delta') ?? '{"days":{}}')
+  return { days: { ...bundledBaseline.days, ...delta.days } }
+}
+
+const newestDay = (m: MarketFile) => Object.keys(m.days).sort().at(-1) ?? ''
+const THROTTLE = 10 * 60_000
+
 export async function sync(bundledBaseline: MarketFile, fetch: Fetch, storage: Storage, now: Date) {
   let failed = false
+  // Expect only what the latest scheduled run could have fetched, so the gap between the close and the run isn't flagged.
+  const expected = lastSession(latestRun(now))
   const lastFetch = storage.getItem('lastFetch')
-  if (!lastFetch || new Date(lastFetch) < latestRun(now)) {
+  // Judged by content, not lastFetch: a fetch just after the run can get the old Delta (late cron, ~5 min CDN cache).
+  if (newestDay(cachedMarket(bundledBaseline, storage)) < expected && !(lastFetch && now.getTime() - Date.parse(lastFetch) < THROTTLE)) {
     try {
       const res = await fetch(DELTA_URL)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -41,9 +53,6 @@ export async function sync(bundledBaseline: MarketFile, fetch: Fetch, storage: S
       failed = true
     }
   }
-  const delta: MarketFile = JSON.parse(storage.getItem('delta') ?? '{"days":{}}')
-  const market: MarketFile = { days: { ...bundledBaseline.days, ...delta.days } }
-  const newest = Object.keys(market.days).sort().at(-1) ?? ''
-  // Expect only what the latest scheduled run could have fetched, so the gap between the close and the run isn't flagged.
-  return { market, outOfSync: failed || newest < lastSession(latestRun(now)) }
+  const market = cachedMarket(bundledBaseline, storage)
+  return { market, outOfSync: failed || newestDay(market) < expected }
 }

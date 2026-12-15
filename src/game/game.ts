@@ -64,14 +64,19 @@ const POINTS = [0, 60, 120, 180, 240, 300, 360, 390]
 export const localClock = (d: Date) => d.getTime() - d.getTimezoneOffset() * MIN
 
 /**
- * Local 09:30 (wall-clock ms) of the day session `s` replays on: the next weekday after `s`.
+ * Local 09:30 (wall-clock ms) of the day session `s` replays on: the next weekday after `s`, or the
+ * second one east of UTC+11, where that 09:30 comes before `s` is published (22:30 UTC on its date).
+ * Skipping a fixed number of weekdays keeps one session per replay day.
+ * utcOffsetMin: minutes east of UTC (default: this device, now; a DST change can shift it by an hour).
  * shortcut: no US holiday calendar, so the session before a holiday replays on the holiday and the
  * day after it holds; add a holiday list if players notice.
  */
-export function replayOpen(s: string) {
+export function replayOpen(s: string, utcOffsetMin = -new Date().getTimezoneOffset()) {
   const d = new Date(`${s}T09:30:00Z`)
-  do d.setUTCDate(d.getUTCDate() + 1)
-  while (d.getUTCDay() % 6 === 0)
+  for (let skip = utcOffsetMin > 11 * 60 ? 2 : 1; skip > 0;) {
+    d.setUTCDate(d.getUTCDate() + 1)
+    if (d.getUTCDay() % 6) skip--
+  }
   return d.getTime()
 }
 
@@ -85,9 +90,11 @@ type Prices = Record<string, number>
  * HP share and held. Session S replays on replayOpen(S) from 09:30 to 16:00, prices linearly
  * interpolated between the open and the hourly bars; before 09:30 the previous close holds, after 16:00
  * the close. Won/Lost at the first moment the smoothed ratio reaches 150% / 50% (finishAt), frozen after.
- * A ticker missing on a day holds its last price.
+ * A ticker missing on a day holds its last price. Null while the start day is not in the market (not loadable).
  */
-export function battle(market: MarketFile, rival: Rival, loadout: Loadout, startDay: string, localNow: number): BattleView {
+export function battle(market: MarketFile, rival: Rival, loadout: Loadout, startDay: string, localNow: number): BattleView | null {
+  // shortcut: a start day trimmed out of the 12-month Baseline stays unloadable for good (hidden, finished ones still in the record); keep old days if Battles run that long.
+  if (!market.days[startDay]) return null
   const days = Object.keys(market.days).filter((d) => d >= startDay).sort()
   const last: Prices = Object.fromEntries(Object.entries(market.days[startDay]).map(([s, b]) => [s, b[0]])) // start open
   const start = worth(rival, (s) => last[s])
@@ -176,6 +183,7 @@ export function battle(market: MarketFile, rival: Rival, loadout: Loadout, start
 export function evaluate(b: Battle, market: MarketFile, rival: Rival, localNow: number): { state: BattleView['state']; finishAt?: number; outcome?: Outcome } {
   if (b.outcome && b.finishAt! <= localNow) return { state: b.outcome, finishAt: b.finishAt, outcome: b.outcome }
   const v = battle(market, rival, b.loadout, b.startDay, Infinity)
+  if (!v) return { state: 'live', finishAt: b.finishAt, outcome: b.outcome }
   if (v.state === 'live') return { state: 'live' }
   return { state: v.finishAt! <= localNow ? v.state : 'live', finishAt: v.finishAt, outcome: v.state }
 }

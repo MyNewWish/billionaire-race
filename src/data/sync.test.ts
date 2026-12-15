@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { sync } from './sync'
+import { cachedMarket, sync } from './sync'
 
 const bars = (p: number) => [p, p, p, p, p, p, p, p]
 const baseline = { days: { '2026-11-30': { SPY: bars(1) } } }
@@ -58,11 +58,11 @@ test('the 22:30 run of the previous UTC day counts before 06:00', async () => {
 })
 
 test('outOfSync when the fetch rejects; the cached Delta is kept and lastFetch is not advanced', async () => {
-  const cached = JSON.stringify({ days: { '2026-12-14': { SPY: bars(2) } } })
+  const cached = JSON.stringify({ days: { '2026-12-11': { SPY: bars(2) } } })
   const storage = memoryStorage({ delta: cached, lastFetch: '2026-12-14T06:05:00.000Z' })
   const { market, outOfSync } = await sync(baseline, failingFetch, storage, new Date('2026-12-15T12:00:00Z'))
   expect(outOfSync).toBe(true)
-  expect(market.days['2026-12-14']).toEqual({ SPY: bars(2) })
+  expect(market.days['2026-12-11']).toEqual({ SPY: bars(2) })
   expect(storage.items).toEqual({ delta: cached, lastFetch: '2026-12-14T06:05:00.000Z' })
 })
 
@@ -94,4 +94,23 @@ test('a weekend or pre-open now is not flagged when the data ends on the last se
 test('a session that closed but has not been picked up by a scheduled run yet is not expected', async () => {
   // Tue 2026-12-15 21:30 UTC = 16:30 New York, the 22:30 run has not happened.
   expect(await freshSync('2026-12-14', '2026-12-15T21:30:00Z')).toBe(false)
+})
+
+test('the market is Baseline + cached Delta without waiting for a fetch', () => {
+  const storage = memoryStorage({ delta: JSON.stringify({ days: { '2026-12-14': { SPY: bars(2) } } }) })
+  expect(cachedMarket(baseline, storage).days).toEqual({ '2026-11-30': { SPY: bars(1) }, '2026-12-14': { SPY: bars(2) } })
+  expect(cachedMarket(baseline, memoryStorage()).days).toEqual(baseline.days)
+})
+
+test('a Delta fetched after the run but still behind the expected session is fetched again, at most every 10 minutes', async () => {
+  // Tue 2026-12-15 22:45 UTC: the 22:30 run is due (Tue session expected), but the cached Delta stops at Mon.
+  const stale = { delta: JSON.stringify({ days: { '2026-12-14': { SPY: bars(2) } } }) }
+  const now = new Date('2026-12-15T22:45:00Z')
+  const recent = fakeFetch({ days: {} })
+  await sync(baseline, recent, memoryStorage({ ...stale, lastFetch: '2026-12-15T22:38:00.000Z' }), now)
+  expect(recent.calls.length).toBe(0) // 7 minutes ago: throttled
+  const older = fakeFetch({ days: { '2026-12-15': { SPY: bars(3) } } })
+  const r = await sync(baseline, older, memoryStorage({ ...stale, lastFetch: '2026-12-15T22:31:00.000Z' }), now)
+  expect(older.calls.length).toBe(1)
+  expect(r.outOfSync).toBe(false)
 })

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MarketFile } from './data/market'
-import { sync } from './data/sync'
+import { cachedMarket, sync } from './data/sync'
 import rivalsFile from '../data/rivals.json'
 import { battle, canStart, deleteBattle, evaluate, liveBattles, localClock, pendingResults, record, type Battle } from './game/game'
 import { Battles, LiveSwitcher } from './Battles'
@@ -24,15 +24,21 @@ type Screen =
 const shortDate = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-// baseline: the bundled Baseline; sync() merges the cached or fetched Delta into it on start.
+// baseline: the bundled Baseline; the cached Delta is merged in at once, sync() fetches a newer one.
 export default function App({ baseline }: { baseline: MarketFile }) {
-  const [market, setMarket] = useState(baseline)
+  const [market, setMarket] = useState(() => cachedMarket(baseline, localStorage))
   const [outOfSync, setOutOfSync] = useState<boolean | null>(null)
+  // On open, on returning to the tab and every 10 minutes; sync() decides whether to fetch.
   useEffect(() => {
-    sync(baseline, fetch, localStorage, new Date()).then((r) => {
-      setMarket(r.market)
+    const run = () => sync(baseline, fetch, localStorage, new Date()).then((r) => {
+      setMarket((m) => (JSON.stringify(m) === JSON.stringify(r.market) ? m : r.market)) // re-evaluate only on new data
       setOutOfSync(r.outOfSync)
     })
+    const onShow = () => document.visibilityState === 'visible' && run()
+    run()
+    const id = setInterval(run, 10 * 60_000)
+    document.addEventListener('visibilitychange', onShow)
+    return () => (clearInterval(id), document.removeEventListener('visibilitychange', onShow))
   }, [baseline])
   const lastDay = Object.keys(market.days).sort().at(-1)
   const [battles, setBattles] = useState(loadBattles)
@@ -51,6 +57,8 @@ export default function App({ baseline }: { baseline: MarketFile }) {
   const [now, setNow] = useState(() => localClock(new Date()))
   useEffect(() => { const id = setInterval(() => setNow(localClock(new Date())), 1000); return () => clearInterval(id) }, [])
   const card = pendingResults(battles, now)[0]
+  const cardView = card && battle(market, rival(card.rivalId), card.loadout, card.startDay, card.finishAt!)
+  const doneView = done && battle(market, rival(done.rivalId), done.loadout, done.startDay, done.finishAt!) // frozen at the finish
   const seen = (id: string) => setBattles((list) => saveBattles(list.map((b) => (b.id === id ? { ...b, resultSeen: true } : b))))
 
   const lives = liveBattles(battles, now).reverse() // newest first, as in the list
@@ -115,15 +123,14 @@ export default function App({ baseline }: { baseline: MarketFile }) {
           )}
           view={(now) => battle(market, rival(open.rivalId), open.loadout, open.startDay, now)} />
       )}
-      {done && (
-        // Frozen at the stored finish moment.
+      {done && doneView && (
         <Result rivalName={rival(done.rivalId).short} outcome={done.outcome!} record={record(battles, localClock(new Date()))}
-          view={battle(market, rival(done.rivalId), done.loadout, done.startDay, done.finishAt!)}
+          view={doneView}
           onBack={home} onRematch={() => setScreen({ name: 'day', rivalId: done.rivalId })} />
       )}
-      {card && (
+      {card && cardView && (
         <ResultCard key={card.id} rivalName={rival(card.rivalId).short} outcome={card.outcome!} record={record(battles, now)}
-          view={battle(market, rival(card.rivalId), card.loadout, card.startDay, card.finishAt!)} onClose={() => seen(card.id)}
+          view={cardView} onClose={() => seen(card.id)}
           onBack={() => (seen(card.id), home())}
           onRematch={() => (seen(card.id), setScreen({ name: 'day', rivalId: card.rivalId }))} />
       )}

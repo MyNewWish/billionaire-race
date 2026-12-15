@@ -7,7 +7,7 @@ const PILL = { live: 'bg-[#3A1414] text-down', won: 'bg-[#12301F] text-up', lost
 
 // view: the Battle at a local wall-clock time (App clamps it to the finish moment).
 export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNew }: {
-  battles: Battle[]; rival: (id: string) => RivalInfo; view: (b: Battle, localNow: number) => BattleView; canStart: boolean
+  battles: Battle[]; rival: (id: string) => RivalInfo; view: (b: Battle, localNow: number) => BattleView | null; canStart: boolean
   onOpen: (b: Battle, state: BattleView['state']) => void; onDelete: (id: string) => void; onNew: () => void
 }) {
   const [now, setNow] = useState(() => localClock(new Date()))
@@ -26,6 +26,7 @@ export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNe
       <div className="flex flex-1 flex-col gap-2 pt-2.5">
         {shown.map((b) => {
           const v = view(b, now)
+          if (!v) return null // start day not in the market yet
           const r = rival(b.rivalId)
           const live = v.state === 'live'
           const pct = Math.round(v.ratio * 100)

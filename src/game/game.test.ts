@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest'
 import { TICKERS, type Bars } from '../data/market'
-import { battle, canStart, deleteBattle, evaluate, liveBattles, pendingResults, playableDays, record, rivalLoadout, validateLoadout } from './game'
+import { battle as battleOrNull, canStart, replayOpen, deleteBattle, evaluate, liveBattles, pendingResults, playableDays, record, rivalLoadout, validateLoadout } from './game'
 
+// The fixtures below always hold the start day, so the view is never null.
+const battle = (...a: Parameters<typeof battleOrNull>) => battleOrNull(...a)!
 const near = (a: number, b: number, eps = 1e-9) => expect(Math.abs(a - b)).toBeLessThan(eps)
 const flat = (p: number): Bars => [p, p, p, p, p, p, p, p]
 // One trading day with every ticker flat at 1, then overrides.
@@ -236,4 +238,24 @@ test('several waiting cards come in finish order', () => {
   const b = { ...saved, id: 'b', outcome: 'lost' as const, finishAt: at(15, 12) }
   const c = { ...saved, id: 'c', outcome: 'won' as const, finishAt: at(17, 8) }
   expect(pendingResults([a, b, c], at(17, 8)).map((x) => x.id)).toEqual(['b', 'a', 'c'])
+})
+
+test('a Battle whose start day is not in the market yet is not loadable: no view, and evaluate keeps what was stored', () => {
+  const baselineOnly = { days: { '2026-12-11': d1 } } // the Delta with Dec 14 has not been merged
+  expect(battleOrNull(baselineOnly, rival, loadout, '2026-12-14', at(17, 8))).toBeNull()
+  expect(evaluate(saved, baselineOnly, rival, at(16, 10))).toEqual({ state: 'live' })
+  const pending = { ...saved, finishAt: at(16, 12), outcome: 'won' as const } // finish still ahead
+  expect(evaluate(pending, baselineOnly, rival, at(16, 10))).toEqual({ state: 'live', outcome: 'won', finishAt: at(16, 12) })
+})
+
+test('a session never replays before it is published (22:30 UTC on its date), one replay day per session', () => {
+  const open = (s: string, utcOffsetMin: number) => new Date(replayOpen(s, utcOffsetMin)).toISOString().slice(0, 16)
+  // New York (UTC-5): published 17:30 the same day, replays the next weekday.
+  expect(open('2026-12-14', -300)).toBe('2026-12-15T09:30')
+  expect(open('2026-12-18', -300)).toBe('2026-12-21T09:30')
+  // Auckland (UTC+13): Mon is published Tue 11:30 local, after Tue's bell, so every session replays 2 weekdays on.
+  expect(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'].map((s) => open(s, 780))).toEqual(
+    ['2026-12-16T09:30', '2026-12-17T09:30', '2026-12-18T09:30', '2026-12-21T09:30', '2026-12-22T09:30'])
+  // Sydney (UTC+11): published exactly at 09:30 local, not before it.
+  expect(open('2026-12-14', 660)).toBe('2026-12-15T09:30')
 })
