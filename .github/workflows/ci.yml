@@ -11,6 +11,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: git fetch --depth=1 origin data:data
       - run: npm ci
       - run: npm test
       - run: npm run build
