@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "data": "node scripts/update-data.ts",
-    "baseline": "git show refs/heads/data:baseline.json > src/data/baseline.json"
+    "baseline": "git show refs/heads/data:baseline.json > src/data/baseline.json 2>/dev/null || curl -fsSL https://raw.githubusercontent.com/MyNewWish/billionaire-race/data/baseline.json -o src/data/baseline.json"
   },
   "dependencies": {
     "react": "^19.3.1",
