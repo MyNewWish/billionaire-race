@@ -80,6 +80,26 @@ export function replayOpen(s: string, utcOffsetMin = -new Date().getTimezoneOffs
   return d.getTime()
 }
 
+const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
+/** The New York date and time of a UTC instant, written as if UTC (ET wall-clock ms). DST-aware. */
+const nyWall = (utcMs: number) => {
+  const p = Object.fromEntries(NY.formatToParts(utcMs).map((x) => [x.type, +x.value]))
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) + (((utcMs % 1000) + 1000) % 1000)
+}
+
+/**
+ * The market moment the screens show (ET wall-clock ms), display only: real state (evaluate, finishAt) keeps
+ * the replay clock. Steps back 6 h from now until inside 09:30-16:00 ET of a session in the data; a 6 h step
+ * always lands in a 6.5 h session. After 60 days back: the newest session's close.
+ */
+export function displayMoment(market: MarketFile, nowUtcMs: number) {
+  for (let t = nowUtcMs; t > nowUtcMs - 60 * 864e5; t -= 6 * 60 * MIN) {
+    const w = nyWall(t), d = new Date(w).toISOString().slice(0, 10), into = w - Date.parse(`${d}T09:30:00Z`)
+    if (market.days[d] && into >= 0 && into <= 390 * MIN) return w
+  }
+  return Date.parse(`${Object.keys(market.days).sort().at(-1)}T16:00:00Z`)
+}
+
 const hhmm = (t: number) => new Date(t).toISOString().slice(11, 16)
 const pct = (f: number) => (f >= 0 ? '+' : '−') + `${Math.abs(f * 100).toFixed(2)}%`
 type Prices = Record<string, number>
@@ -186,6 +206,17 @@ export function evaluate(b: Battle, market: MarketFile, rival: Rival, localNow: 
   if (!v) return { state: 'live', finishAt: b.finishAt, outcome: b.outcome }
   if (v.state === 'live') return { state: 'live' }
   return { state: v.finishAt! <= localNow ? v.state : 'live', finishAt: v.finishAt, outcome: v.state }
+}
+
+/**
+ * The Battle as the screens show it. Won/Lost (finish passed by `localNow`, see localClock): frozen at the finish.
+ * Otherwise the figures at market `moment` (ET wall-clock ms, see displayMoment), still Live even past the line.
+ */
+export function displayedBattle(b: Battle, market: MarketFile, rival: Rival, moment: number, localNow: number) {
+  if (finished(b, localNow)) return battle(market, rival, b.loadout, b.startDay, b.finishAt!)
+  const d = new Date(moment).toISOString().slice(0, 10) // session d shows minute m at replayOpen(d) + m
+  const v = battle(market, rival, b.loadout, b.startDay, replayOpen(d) + moment - Date.parse(`${d}T09:30:00Z`))
+  return v && { ...v, state: 'live' as const }
 }
 
 /** Won and Lost counts: every Battle whose finish has passed, deleted ones included. */

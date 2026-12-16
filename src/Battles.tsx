@@ -1,20 +1,16 @@
 // Your battles (home screen) and the prev/next bar of the Live battle screen.
-import { useEffect, useState } from 'react'
-import { localClock, type Battle, type BattleView } from './game/game'
+import { useState } from 'react'
+import { type Battle, type BattleView } from './game/game'
 import { gold, longDate, type RivalInfo } from './NewBattle'
+import { fmtRatio, Num } from './LiveBattle'
 
 const PILL = { live: 'bg-[#3A1414] text-down', won: 'bg-[#12301F] text-up', lost: 'bg-[#2A1E24] text-[#C7A3AE]' }
 
-// view: the Battle at a local wall-clock time (App clamps it to the finish moment).
+// view: the Battle as shown now (App ticks it; Won/Lost frozen at the finish).
 export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNew }: {
-  battles: Battle[]; rival: (id: string) => RivalInfo; view: (b: Battle, localNow: number) => BattleView | null; canStart: boolean
+  battles: Battle[]; rival: (id: string) => RivalInfo; view: (b: Battle) => BattleView | null; canStart: boolean
   onOpen: (b: Battle, state: BattleView['state']) => void; onDelete: (id: string) => void; onNew: () => void
 }) {
-  const [now, setNow] = useState(() => localClock(new Date()))
-  useEffect(() => {
-    const id = setInterval(() => setNow(localClock(new Date())), 60_000)
-    return () => clearInterval(id)
-  }, [])
   const [confirm, setConfirm] = useState<string | null>(null)
   const shown = battles.filter((b) => !b.deleted).reverse() // newest first
   const newButton = canStart
@@ -28,7 +24,7 @@ export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNe
       </div>
       <div className="flex flex-1 flex-col gap-2 pt-2.5">
         {shown.map((b) => {
-          const v = view(b, now)
+          const v = view(b)
           if (!v) return null // start day not in the market yet
           const r = rival(b.rivalId)
           const live = v.state === 'live'
@@ -72,7 +68,7 @@ export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNe
                   </div>
                   <div className="mt-1.5 flex justify-between text-[11px] font-semibold">
                     <span className="text-down">Lose 50%</span>
-                    <span className={live ? 'text-text' : v.state === 'won' ? 'text-up' : 'text-down'}>{live ? `You ${pct}% of ${r.short}` : `Ended at ${pct}%`}</span>
+                    <span className={live ? 'text-text' : v.state === 'won' ? 'text-up' : 'text-down'}>{live ? <>You <Num v={v.ratio} step={1e-4} fmt={fmtRatio} live /> of {r.short}</> : `Ended at ${pct}%`}</span>
                     <span className="text-up">Win 150%</span>
                   </div>
                 </div>
