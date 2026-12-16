@@ -38,7 +38,6 @@ export function LiveBattle({ view, moment, rivalName, onBack, nav }: { view: Bat
   const date = new Date(`${view.sessionDate}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   // Progress bar: 50% at the left edge, 100% in the middle, 150% at the right.
   const pos = Math.min(100, Math.max(0, (view.ratio - 0.5) * 100))
-  const live = view.state === 'live'
   const pc = (v: number) => <Num v={v} step={1e-4} fmt={fmtPct} live={live} />
   const card = (label: string, side: BattleView['you'], you: boolean, leads: boolean) => (
     <div className={`relative rounded-[14px] border-2 p-3.5 ${you ? 'border-you bg-[#0F2140]' : 'border-rival bg-[#2A1708]'}`}>
