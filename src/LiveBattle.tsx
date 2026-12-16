@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { localClock, replayOpen, type BattleView } from './game/game'
 import { Back } from './NewBattle'
+import { play } from './sound'
 
 const signed = (v: number, s: string) => (v >= 0 ? '+' : '−') + s
 export const fmtPct = (f: number) => signed(f, `${Math.abs(f * 100).toFixed(2)}%`)
@@ -21,6 +22,8 @@ export function LiveBattle({ view: at, rivalName, onBack, nav }: { view: (localN
     return () => clearInterval(id)
   }, [])
   const view = at(now)
+  const live = view?.state === 'live'
+  useEffect(() => { if (live) play(Math.floor(now / 1000) % 2 ? 'tock' : 'tick') }, [now, live])
   if (!view) return <p className="pt-6 text-muted">Loading this battle…</p>
   const sec = (now % DAY) / 1000 // seconds since local midnight
   const into = sec - 9.5 * 3600 // seconds since 09:30

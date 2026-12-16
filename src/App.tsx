@@ -7,6 +7,9 @@ import { Battles, LiveSwitcher } from './Battles'
 import { ChooseDay, ChooseRival, Equip, type RivalInfo } from './NewBattle'
 import { LiveBattle } from './LiveBattle'
 import { Result, ResultCard } from './Result'
+import { Intro } from './Intro'
+import { finishIntro, setSound, showIntro, soundOn } from './prefs'
+import { unlock } from './sound'
 
 const rivals = rivalsFile.rivals as unknown as RivalInfo[]
 const loadBattles = (): Battle[] => JSON.parse(localStorage.getItem('battles') ?? '[]')
@@ -14,6 +17,7 @@ const saveBattles = (list: Battle[]) => (localStorage.setItem('battles', JSON.st
 
 // Which screen is open; 'home' is the Your battles list.
 type Screen =
+  | { name: 'intro' }
   | { name: 'home' }
   | { name: 'rival' }
   | { name: 'day'; rivalId: string }
@@ -49,8 +53,17 @@ export default function App({ baseline }: { baseline: MarketFile }) {
     return { ...b, finishAt, outcome }
   }
   useEffect(() => { setBattles((list) => saveBattles(list.map(withResult))) }, [market])
-  const [screen, setScreen] = useState<Screen>({ name: 'home' })
+  const [screen, setScreen] = useState<Screen>(() => (showIntro(localStorage) ? { name: 'intro' } : { name: 'home' }))
   const home = () => setScreen({ name: 'home' })
+  // Browsers only allow audio after a user gesture: any tap or keypress unlocks it.
+  useEffect(() => {
+    addEventListener('pointerdown', unlock)
+    addEventListener('keydown', unlock)
+    return () => (removeEventListener('pointerdown', unlock), removeEventListener('keydown', unlock))
+  }, [])
+  const [sound, setSoundState] = useState(() => soundOn(localStorage))
+  const toggleSound = () => (setSound(localStorage, !sound), setSoundState(!sound))
+  const icon = 'flex size-9 items-center justify-center rounded-full text-muted hover:text-text'
   const open = screen.name === 'live' && battles.find((b) => b.id === screen.battleId)
   const done = screen.name === 'result' && battles.find((b) => b.id === screen.battleId)
   // Result cards: checked every second so a card pops up as the clock passes finishAt.
@@ -69,7 +82,13 @@ export default function App({ baseline }: { baseline: MarketFile }) {
         <h1 className="font-display text-xl font-bold uppercase tracking-wide">
           Beat the <span className="text-gold">Billionaire</span>
         </h1>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+        <button onClick={() => setScreen({ name: 'intro' })} aria-label="How to play" className={icon}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></svg>
+        </button>
+        <button onClick={toggleSound} aria-label="Sound" aria-pressed={sound} className={icon}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" />{sound ? <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /> : <path d="m22 9-6 6M16 9l6 6" />}</svg>
+        </button>
         <span className="text-[13px] font-semibold text-muted">{won}W · {lost}L</span>
         {outOfSync === false && (
           <span className="flex items-center gap-1.5 rounded-full bg-[#12301F] px-2 py-1 text-xs font-semibold text-up">
@@ -90,6 +109,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
           Couldn't fetch new data. You can still play every day up to {shortDate(lastDay)}.
         </p>
       )}
+      {screen.name === 'intro' && <Intro onStart={() => (finishIntro(localStorage), unlock(), home())} />}
       {screen.name === 'home' && (
         <Battles battles={battles} rival={rival} canStart={canStart(battles, localClock(new Date()))}
           view={(b, now) => battle(market, rival(b.rivalId), b.loadout, b.startDay, Math.min(now, b.finishAt ?? Infinity))}
