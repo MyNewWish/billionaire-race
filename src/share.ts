@@ -6,7 +6,7 @@ const data = { title: 'Beat the Billionaire', text: 'Think you can out-invest El
 export async function share(n: Nav): Promise<'shared' | 'copied' | 'none'> {
   if (n.share) {
     try { await n.share(data); return 'shared' }
-    catch (e) { if ((e as Error).name === 'AbortError') return 'shared' } // user closed the sheet; other failures fall back to copying
+    catch (e) { if ((e as Error | undefined)?.name === 'AbortError') return 'shared' } // user closed the sheet; other failures fall back to copying
   }
   try { await n.clipboard?.writeText(data.url); if (n.clipboard) return 'copied' } catch { /* copy blocked */ }
   return 'none'

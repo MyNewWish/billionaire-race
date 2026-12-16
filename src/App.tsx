@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MarketFile } from './data/market'
 import { cachedMarket, sync } from './data/sync'
 import rivalsFile from '../data/rivals.json'
@@ -64,9 +64,12 @@ export default function App({ baseline }: { baseline: MarketFile }) {
   }, [])
   const [sound, setSoundState] = useState(() => soundOn(localStorage))
   const toggleSound = () => (setSound(localStorage, !sound), setSoundState(!sound))
-  const [copied, setCopied] = useState(false)
-  const onShare = () => share(navigator).then((r) => r === 'copied' && (setCopied(true), setTimeout(() => setCopied(false), 2000)))
-  const icon = 'flex size-9 items-center justify-center rounded-full text-muted hover:text-text'
+  const [shareNote, setShareNote] = useState('')
+  const noteTimer = useRef(0)
+  const note = (text: string, ms: number) => (clearTimeout(noteTimer.current), setShareNote(text), noteTimer.current = setTimeout(() => setShareNote(''), ms))
+  // 'none': sheet and clipboard both refused (e.g. iOS NotAllowedError), so show the link to copy by hand.
+  const onShare = () => share(navigator).then((r) => r === 'copied' ? note('Link copied', 2000) : r === 'none' && note('Copy: billionaire-race.mynewwish.com', 8000))
+  const icon = 'flex size-8 min-[400px]:size-9 items-center justify-center rounded-full text-muted hover:text-text'
   const open = screen.name === 'live' && battles.find((b) => b.id === screen.battleId)
   const done = screen.name === 'result' && battles.find((b) => b.id === screen.battleId)
   // Result cards: checked every second so a card pops up as the clock passes finishAt.
@@ -94,7 +97,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
         <a href="https://mynewwish.com/" aria-label="MyNewWish home" className={icon}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h14V9" /><path d="M10 21v-6h4v6" /></svg>
         </a>
-        <h1 className="font-display text-lg min-[400px]:text-xl font-bold uppercase tracking-wide">
+        <h1 className="font-display text-[15px] min-[400px]:text-xl font-bold uppercase tracking-wide">
           Beat the <span className="text-gold">Billionaire</span>
         </h1>
         <div className="ml-auto flex items-center">
@@ -107,7 +110,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
         <button onClick={toggleSound} aria-label="Sound" aria-pressed={sound} className={icon}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" />{sound ? <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /> : <path d="m22 9-6 6M16 9l6 6" />}</svg>
         </button>
-        <span className="text-[13px] font-semibold text-muted">{won}W · {lost}L</span>
+        <span className="whitespace-nowrap text-[13px] font-semibold text-muted">{won}W · {lost}L</span>
         {outOfSync === false && (
           <span role="img" aria-label="Synced" className="flex items-center rounded-full bg-[#12301F] p-1 text-up">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
@@ -120,7 +123,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
           </span>
         )}
         </div>
-        {copied && <p role="status" className="absolute right-0 top-full z-10 mt-1 rounded-full border border-line bg-panel px-3 py-1 text-xs font-semibold">Link copied</p>}
+        <div role="status" aria-live="polite" className="absolute right-0 top-full z-10 mt-1">{shareNote && <p className="select-text rounded-full border border-line bg-panel px-3 py-1 text-xs font-semibold">{shareNote}</p>}</div>
       </header>
       {outOfSync && lastDay && (
         <p role="status" className="mt-3 rounded-[10px] border border-[#5A4415] bg-[#241C0A] px-3 py-2.5 text-[13px] leading-snug text-[#F3DFAE]">

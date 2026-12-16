@@ -23,3 +23,16 @@ test('with only a clipboard, it copies the link and returns copied', async () =>
 test('with neither, it returns none', async () => {
   expect(await share({})).toBe('none')
 })
+
+test('when the sheet is refused and copying is blocked, it returns none', async () => {
+  const refused = async () => { throw new DOMException('Not allowed', 'NotAllowedError') }
+  const blocked = async () => { throw new DOMException('Not allowed', 'NotAllowedError') }
+  expect(await share({ share: refused, clipboard: { writeText: blocked } })).toBe('none')
+})
+
+test('a share sheet that rejects with a non-Error still falls back instead of throwing', async () => {
+  const copied: string[] = []
+  const odd = () => Promise.reject(undefined)
+  expect(await share({ share: odd, clipboard: { writeText: async (t: string) => void copied.push(t) } })).toBe('copied')
+  expect(copied).toEqual([URL])
+})
