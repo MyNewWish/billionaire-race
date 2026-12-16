@@ -1,7 +1,9 @@
 // Live battle screen: the Battle at the display moment (US market time), once a second.
+import { useEffect } from 'react'
 import type { BattleView } from './game/game'
 import { useJitter } from './jitter'
 import { Back } from './NewBattle'
+import { play } from './sound'
 
 const signed = (v: number, s: string) => (v >= 0 ? '+' : '−') + s
 export const fmtPct = (f: number) => signed(f, `${Math.abs(f * 100).toFixed(2)}%`)
@@ -21,6 +23,9 @@ const HOURS = ['09:30', '10:30', '11:30', '12:30', '13:30', '14:30', '16:00']
 // view: the Battle at market moment `moment` (ET wall-clock ms, see displayMoment), which App ticks.
 // nav: the prev/next bar shown under the header (App omits it with one Live Battle).
 export function LiveBattle({ view, moment, rivalName, onBack, nav }: { view: BattleView | null; moment: number; rivalName: string; onBack: () => void; nav?: React.ReactNode }) {
+  const live = view?.state === 'live'
+  // App updates the display moment every second: one clock tick per update while Live.
+  useEffect(() => { if (live) play(Math.floor(moment / 1000) % 2 ? 'tock' : 'tick') }, [moment, live])
   if (!view) return <p className="pt-6 text-muted">Loading this battle…</p>
   const sec = (moment % DAY) / 1000 // seconds since ET midnight
   const day = new Date(moment).toISOString().slice(0, 10)
@@ -33,7 +38,6 @@ export function LiveBattle({ view, moment, rivalName, onBack, nav }: { view: Bat
   const date = new Date(`${view.sessionDate}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   // Progress bar: 50% at the left edge, 100% in the middle, 150% at the right.
   const pos = Math.min(100, Math.max(0, (view.ratio - 0.5) * 100))
-  const live = view.state === 'live'
   const pc = (v: number) => <Num v={v} step={1e-4} fmt={fmtPct} live={live} />
   const card = (label: string, side: BattleView['you'], you: boolean, leads: boolean) => (
     <div className={`relative rounded-[14px] border-2 p-3.5 ${you ? 'border-you bg-[#0F2140]' : 'border-rival bg-[#2A1708]'}`}>

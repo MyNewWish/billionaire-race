@@ -1,0 +1,38 @@
+// How to play: shown on the first start and from the header's ? button.
+import { gold } from './NewBattle'
+
+const RULES: [string, React.ReactNode][] = [
+  ['Choose your opponent', 'Elon Musk, Jeff Bezos, Warren Buffett and 5 more. You enter the ring with exactly their fortune.'],
+  ['Pick the battle day', 'The bell rings at that day\'s market open.'],
+  ['Gear up', <>Equip up to 5 stocks plus a Cash shield, and split <b className="text-text">100 HP</b> between them. No changing gear once the fight starts.</>],
+  ['Fight every trading day', 'Real market data replays on your clock, one day late. Every tick moves you and your rival.'],
+  ['Knock them out', <>Reach <b className="text-up">150%</b> of their fortune and you win. Drop to <b className="text-down">50%</b> and you're knocked out.</>],
+  ['Run your league', 'Up to 5 live battles at once. Beat Musk, then go after Buffett.'],
+]
+
+export function Intro({ onStart }: { onStart: () => void }) {
+  return (
+    <div className="pt-4 pb-6">
+      <div className="text-xs font-bold tracking-[0.12em] text-gold">HOW TO PLAY</div>
+      <h1 className="mt-1 font-display text-[30px] leading-tight font-bold">Think you can out-invest <span className="text-rival">Elon Musk</span>?</h1>
+      <p className="mt-2 text-[14px] leading-snug text-[#C7CEE3]">Pick a billionaire, equip a loadout of real stocks and beat them at their own game. Most of Musk's fortune is in private companies that never move here, so one sharp loadout can take him down.</p>
+      <div className="mt-4 flex items-center justify-between rounded-[14px] border border-line bg-panel px-4 py-3 font-display font-bold">
+        <span className="text-[22px] text-you">YOU</span>
+        <span className="rounded-full bg-gold px-2.5 py-0.5 text-sm text-[#1A1405]">VS</span>
+        <span className="text-[22px] text-rival">MUSK</span>
+      </div>
+      <ol className="mt-4 flex flex-col gap-2">
+        {RULES.map(([title, text], i) => (
+          <li key={title} className="flex gap-3 rounded-[14px] border border-line bg-panel p-3">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gold font-display text-sm font-bold text-[#1A1405]">{i + 1}</span>
+            <div>
+              <div className="font-display text-[15px] font-bold uppercase tracking-wide">{title}</div>
+              <p className="mt-0.5 text-[13px] leading-snug text-[#C7CEE3]">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <button onClick={onStart} className={`${gold} mt-5`}>Pick your opponent →</button>
+    </div>
+  )
+}

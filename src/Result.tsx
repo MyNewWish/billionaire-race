@@ -3,6 +3,7 @@ import { useEffect, useRef, type ComponentProps } from 'react'
 import type { BattleView, Outcome } from './game/game'
 import { fmtPct, fmtUsd, tone } from './LiveBattle'
 import { Back } from './NewBattle'
+import { play } from './sound'
 
 const big = (v: number) => `$${(v / 1e9).toFixed(v < 100e9 ? 1 : 0)}B`
 const button = 'flex h-13 items-center justify-center rounded-xl font-display text-base font-bold uppercase tracking-wide'
@@ -86,7 +87,7 @@ export function Result({ view, outcome, rivalName, record, onBack, onRematch }: 
 // One-time Victory/Defeated card over any screen. Native modal dialog: focus moves in, background inert, Escape closes.
 export function ResultCard({ onClose, ...result }: ComponentProps<typeof Result> & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => ref.current?.showModal(), [])
+  useEffect(() => (ref.current?.showModal(), play(result.outcome)), [])
   return (
     <dialog ref={ref} aria-label={result.outcome === 'won' ? 'Victory' : 'Defeated'}
       onCancel={(e) => (e.preventDefault(), onClose())}
