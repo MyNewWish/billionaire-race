@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { MarketFile } from './data/market'
 import { cachedMarket, sync } from './data/sync'
 import rivalsFile from '../data/rivals.json'
-import { battle, canStart, deleteBattle, evaluate, liveBattles, localClock, pendingResults, record, type Battle } from './game/game'
+import { battle, canStart, deleteBattle, displayedBattle, displayMoment, evaluate, liveBattles, localClock, pendingResults, record, type Battle } from './game/game'
 import { Battles, LiveSwitcher } from './Battles'
 import { ChooseDay, ChooseRival, Equip, type RivalInfo } from './NewBattle'
 import { LiveBattle } from './LiveBattle'
@@ -55,7 +55,15 @@ export default function App({ baseline }: { baseline: MarketFile }) {
   const done = screen.name === 'result' && battles.find((b) => b.id === screen.battleId)
   // Result cards: checked every second so a card pops up as the clock passes finishAt.
   const [now, setNow] = useState(() => localClock(new Date()))
-  useEffect(() => { const id = setInterval(() => setNow(localClock(new Date())), 1000); return () => clearInterval(id) }, [])
+  // Display-only market moment: always ticks; may jump back ~6h a few times a day (display only, by design).
+  const [moment, setMoment] = useState(() => displayMoment(market, Date.now()))
+  useEffect(() => {
+    const tick = () => (setNow(localClock(new Date())), setMoment(displayMoment(market, Date.now())))
+    tick()
+    const id = setInterval(tick, 1000)
+    return () => clearInterval(id)
+  }, [market])
+  const shown = (b: Battle) => displayedBattle(b, market, rival(b.rivalId), moment, now)
   const card = pendingResults(battles, now)[0]
   const cardView = card && battle(market, rival(card.rivalId), card.loadout, card.startDay, card.finishAt!)
   const doneView = done && battle(market, rival(done.rivalId), done.loadout, done.startDay, done.finishAt!) // frozen at the finish
@@ -92,7 +100,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
       )}
       {screen.name === 'home' && (
         <Battles battles={battles} rival={rival} canStart={canStart(battles, localClock(new Date()))}
-          view={(b, now) => battle(market, rival(b.rivalId), b.loadout, b.startDay, Math.min(now, b.finishAt ?? Infinity))}
+          view={shown}
           onOpen={(b, state) => setScreen(state === 'live' ? { name: 'live', battleId: b.id } : { name: 'result', battleId: b.id })}
           onDelete={(id) => setBattles(saveBattles(deleteBattle(battles, id, localClock(new Date()))))}
           onNew={() => setScreen({ name: 'rival' })} />
@@ -121,7 +129,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
             <LiveSwitcher rivalName={rival(open.rivalId).short} index={lives.findIndex((b) => b.id === open.id)} count={lives.length}
               onGo={(i) => setScreen({ name: 'live', battleId: lives[i].id })} />
           )}
-          view={(now) => battle(market, rival(open.rivalId), open.loadout, open.startDay, now)} />
+          view={shown(open)} moment={moment} />
       )}
       {done && doneView && (
         <Result rivalName={rival(done.rivalId).short} outcome={done.outcome!} record={record(battles, localClock(new Date()))}
