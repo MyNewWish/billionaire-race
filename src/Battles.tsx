@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { type Battle, type BattleView } from './game/game'
 import { gold, longDate, type RivalInfo } from './NewBattle'
-import { fmtRatio, Num } from './LiveBattle'
+import { fmtRatio, Num, PCT_STEP } from './LiveBattle'
 
 const PILL = { live: 'bg-[#3A1414] text-down', won: 'bg-[#12301F] text-up', lost: 'bg-[#2A1E24] text-[#C7A3AE]' }
 
@@ -68,7 +68,7 @@ export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNe
                   </div>
                   <div className="mt-1.5 flex justify-between text-[11px] font-semibold">
                     <span className="text-down">Lose 50%</span>
-                    <span className={live ? 'text-text' : v.state === 'won' ? 'text-up' : 'text-down'}>{live ? <>You <Num v={v.ratio} step={1e-4} fmt={fmtRatio} live /> of {r.short}</> : `Ended at ${pct}%`}</span>
+                    <span className={live ? 'text-text' : v.state === 'won' ? 'text-up' : 'text-down'}>{live ? <>You <Num v={v.ratio} step={PCT_STEP} fmt={fmtRatio} live /> of {r.short}</> : `Ended at ${pct}%`}</span>
                     <span className="text-up">Win 150%</span>
                   </div>
                 </div>
@@ -79,17 +79,8 @@ export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNe
             </div>
           )
         })}
-        {!shown.length && (
-          <div className="mt-4 rounded-[14px] border-[1.5px] border-dashed border-[#333C5A] px-5 py-7 text-center">
-            <svg className="mx-auto" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#F5C542" strokeWidth="1.8" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="m13 19 6-6" /><path d="m16 16 4 4" /><path d="m19 21 2-2" /></svg>
-            <div className="mt-2 font-display text-lg font-bold">No battles yet</div>
-            <div className="mt-1 text-[13px] text-muted">Pick a rival to start one. It runs every trading day until someone wins.</div>
-            {/* With no battles the button sits up here, not at the bottom of a tall desktop window. */}
-            <div className="mt-5">{newButton}</div>
-          </div>
-        )}
       </div>
-      {shown.length > 0 && <div className="sticky bottom-0 bg-ground pt-2.5 pb-4">{newButton}</div>}
+      <div className="sticky bottom-0 bg-ground pt-2.5 pb-4">{newButton}</div>
     </div>
   )
 }
