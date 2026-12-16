@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react'
+import type { MarketFile } from './data/market'
+import { cachedMarket, sync } from './data/sync'
+import rivalsFile from '../data/rivals.json'
+import { battle, canStart, deleteBattle, evaluate, liveBattles, localClock, pendingResults, record, type Battle } from './game/game'
+import { Battles, LiveSwitcher } from './Battles'
+import { ChooseDay, ChooseRival, Equip, type RivalInfo } from './NewBattle'
+import { LiveBattle } from './LiveBattle'
+import { Result, ResultCard } from './Result'
+
+const rivals = rivalsFile.rivals as unknown as RivalInfo[]
+const loadBattles = (): Battle[] => JSON.parse(localStorage.getItem('battles') ?? '[]')
+const saveBattles = (list: Battle[]) => (localStorage.setItem('battles', JSON.stringify(list)), list)
+
+// Which screen is open; 'home' is the Your battles list.
+type Screen =
+  | { name: 'home' }
+  | { name: 'rival' }
+  | { name: 'day'; rivalId: string }
+  | { name: 'equip'; rivalId: string; startDay: string }
+  | { name: 'live'; battleId: string }
+  | { name: 'result'; battleId: string }
+
+const shortDate = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+
+// baseline: the bundled Baseline; the cached Delta is merged in at once, sync() fetches a newer one.
+export default function App({ baseline }: { baseline: MarketFile }) {
+  const [market, setMarket] = useState(() => cachedMarket(baseline, localStorage))
+  const [outOfSync, setOutOfSync] = useState<boolean | null>(null)
+  // On open, on returning to the tab and every 10 minutes; sync() decides whether to fetch.
+  useEffect(() => {
+    const run = () => sync(baseline, fetch, localStorage, new Date()).then((r) => {
+      setMarket((m) => (JSON.stringify(m) === JSON.stringify(r.market) ? m : r.market)) // re-evaluate only on new data
+      setOutOfSync(r.outOfSync)
+    })
+    const onShow = () => document.visibilityState === 'visible' && run()
+    run()
+    const id = setInterval(run, 10 * 60_000)
+    document.addEventListener('visibilitychange', onShow)
+    return () => (clearInterval(id), document.removeEventListener('visibilitychange', onShow))
+  }, [baseline])
+  const lastDay = Object.keys(market.days).sort().at(-1)
+  const [battles, setBattles] = useState(loadBattles)
+  const rival = (id: string) => rivals.find((r) => r.id === id)!
+  // Stores each Battle's finish moment and outcome. Runs on open, after a sync (market changes) and on create.
+  const withResult = (b: Battle): Battle => {
+    const { finishAt, outcome } = evaluate(b, market, rival(b.rivalId), localClock(new Date()))
+    return { ...b, finishAt, outcome }
+  }
+  useEffect(() => { setBattles((list) => saveBattles(list.map(withResult))) }, [market])
+  const [screen, setScreen] = useState<Screen>({ name: 'home' })
+  const home = () => setScreen({ name: 'home' })
+  const open = screen.name === 'live' && battles.find((b) => b.id === screen.battleId)
+  const done = screen.name === 'result' && battles.find((b) => b.id === screen.battleId)
+  // Result cards: checked every second so a card pops up as the clock passes finishAt.
+  const [now, setNow] = useState(() => localClock(new Date()))
+  useEffect(() => { const id = setInterval(() => setNow(localClock(new Date())), 1000); return () => clearInterval(id) }, [])
+  const card = pendingResults(battles, now)[0]
+  const cardView = card && battle(market, rival(card.rivalId), card.loadout, card.startDay, card.finishAt!)
+  const doneView = done && battle(market, rival(done.rivalId), done.loadout, done.startDay, done.finishAt!) // frozen at the finish
+  const seen = (id: string) => setBattles((list) => saveBattles(list.map((b) => (b.id === id ? { ...b, resultSeen: true } : b))))
+
+  const lives = liveBattles(battles, now).reverse() // newest first, as in the list
+  const { won, lost } = record(battles, now)
+  return (
+    <div className="mx-auto min-h-screen max-w-[430px] px-4">
+      <header className="flex items-center justify-between border-b border-line py-4">
+        <h1 className="font-display text-xl font-bold uppercase tracking-wide">
+          Beat the <span className="text-gold">Billionaire</span>
+        </h1>
+        <div className="flex items-center gap-3">
+        <span className="text-[13px] font-semibold text-muted">{won}W · {lost}L</span>
+        {outOfSync === false && (
+          <span className="flex items-center gap-1.5 rounded-full bg-[#12301F] px-2 py-1 text-xs font-semibold text-up">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            Synced
+          </span>
+        )}
+        {outOfSync && (
+          <span className="flex items-center gap-1.5 rounded-full bg-[#3A2A0C] px-2 py-1 text-xs font-semibold text-[#FFC85C]">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15 6.7L3 16" /><path d="M3 12a9 9 0 0 1 15-6.7L21 8" /><path d="M12 8v5" /><path d="M12 16h.01" /></svg>
+            Out of sync
+          </span>
+        )}
+        </div>
+      </header>
+      {outOfSync && lastDay && (
+        <p role="status" className="mt-3 rounded-[10px] border border-[#5A4415] bg-[#241C0A] px-3 py-2.5 text-[13px] leading-snug text-[#F3DFAE]">
+          Couldn't fetch new data. You can still play every day up to {shortDate(lastDay)}.
+        </p>
+      )}
+      {screen.name === 'home' && (
+        <Battles battles={battles} rival={rival} canStart={canStart(battles, localClock(new Date()))}
+          view={(b, now) => battle(market, rival(b.rivalId), b.loadout, b.startDay, Math.min(now, b.finishAt ?? Infinity))}
+          onOpen={(b, state) => setScreen(state === 'live' ? { name: 'live', battleId: b.id } : { name: 'result', battleId: b.id })}
+          onDelete={(id) => setBattles(saveBattles(deleteBattle(battles, id, localClock(new Date()))))}
+          onNew={() => setScreen({ name: 'rival' })} />
+      )}
+      {screen.name === 'rival' && (
+        <ChooseRival rivals={rivals} market={market} onPick={(rivalId) => setScreen({ name: 'day', rivalId })}
+          onBack={home} />
+      )}
+      {screen.name === 'day' && (
+        <ChooseDay market={market} onBack={() => setScreen({ name: 'rival' })}
+          onPick={(startDay) => setScreen({ name: 'equip', rivalId: screen.rivalId, startDay })} />
+      )}
+      {screen.name === 'equip' && (
+        <Equip rival={rival(screen.rivalId)} market={market} startDay={screen.startDay}
+          onBack={() => setScreen({ name: 'day', rivalId: screen.rivalId })}
+          onFight={(loadout) => {
+            if (!canStart(battles, localClock(new Date()))) return home() // e.g. a Rematch at the cap
+            const b = withResult({ id: crypto.randomUUID(), rivalId: screen.rivalId, startDay: screen.startDay, loadout })
+            setBattles(saveBattles([...battles, b]))
+            setScreen({ name: 'live', battleId: b.id })
+          }} />
+      )}
+      {open && (
+        <LiveBattle rivalName={rival(open.rivalId).short} onBack={home} 
+          nav={lives.length > 1 && lives.some((b) => b.id === open.id) && (
+            <LiveSwitcher rivalName={rival(open.rivalId).short} index={lives.findIndex((b) => b.id === open.id)} count={lives.length}
+              onGo={(i) => setScreen({ name: 'live', battleId: lives[i].id })} />
+          )}
+          view={(now) => battle(market, rival(open.rivalId), open.loadout, open.startDay, now)} />
+      )}
+      {done && doneView && (
+        <Result rivalName={rival(done.rivalId).short} outcome={done.outcome!} record={record(battles, localClock(new Date()))}
+          view={doneView}
+          onBack={home} onRematch={() => setScreen({ name: 'day', rivalId: done.rivalId })} />
+      )}
+      {card && cardView && (
+        <ResultCard key={card.id} rivalName={rival(card.rivalId).short} outcome={card.outcome!} record={record(battles, now)}
+          view={cardView} onClose={() => seen(card.id)}
+          onBack={() => (seen(card.id), home())}
+          onRematch={() => (seen(card.id), setScreen({ name: 'day', rivalId: card.rivalId }))} />
+      )}
+    </div>
+  )
+}

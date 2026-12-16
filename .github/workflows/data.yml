@@ -1,0 +1,45 @@
+# Refreshes baseline.json + delta.json on the orphan `data` branch (JSON only).
+# The `data` branch must exist first: it is created once by the backfill
+# (`node scripts/update-data.ts <checkout of data> 2y`, then push).
+name: Data
+on:
+  schedule:
+    - cron: '30 22 * * *'
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency: data
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: data-branch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Exits non-zero if Yahoo fails, so nothing below runs and the last good files stay.
+      - run: node scripts/update-data.ts data-branch 5d
+      - name: Commit changed JSON
+        id: commit
+        working-directory: data-branch
+        run: |
+          git add baseline.json delta.json
+          git diff --cached --quiet && { echo "no change"; exit 0; }
+          # baseline.json only changes on the monthly roll.
+          git diff --cached --quiet -- baseline.json || echo "rolled=true" >> "$GITHUB_OUTPUT"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "data: update $(date -u '+%F %H:%M') UTC"
+          git push
+      # Rebuild the release so it bundles the new Baseline. GITHUB_TOKEN may dispatch workflows.
+      - if: steps.commit.outputs.rolled == 'true'
+        run: gh workflow run pages.yml --ref release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
