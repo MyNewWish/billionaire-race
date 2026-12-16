@@ -17,6 +17,9 @@ export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNe
   }, [])
   const [confirm, setConfirm] = useState<string | null>(null)
   const shown = battles.filter((b) => !b.deleted).reverse() // newest first
+  const newButton = canStart
+    ? <button onClick={onNew} className={gold}>+ New battle</button>
+    : <button disabled className={`${gold} text-[15px]`}>5 of 5 live · finish or delete one</button>
   return (
     <div className="flex min-h-[calc(100vh-57px)] flex-col">
       <div className="pt-4">
@@ -81,18 +84,16 @@ export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNe
           )
         })}
         {!shown.length && (
-          <div className="mt-10 rounded-[14px] border-[1.5px] border-dashed border-[#333C5A] px-5 py-7 text-center">
+          <div className="mt-4 rounded-[14px] border-[1.5px] border-dashed border-[#333C5A] px-5 py-7 text-center">
             <svg className="mx-auto" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#F5C542" strokeWidth="1.8" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="m13 19 6-6" /><path d="m16 16 4 4" /><path d="m19 21 2-2" /></svg>
             <div className="mt-2 font-display text-lg font-bold">No battles yet</div>
             <div className="mt-1 text-[13px] text-muted">Pick a rival to start one. It runs every trading day until someone wins.</div>
+            {/* With no battles the button sits up here, not at the bottom of a tall desktop window. */}
+            <div className="mt-5">{newButton}</div>
           </div>
         )}
       </div>
-      <div className="sticky bottom-0 bg-ground pt-2.5 pb-4">
-        {canStart
-          ? <button onClick={onNew} className={gold}>+ New battle</button>
-          : <button disabled className={`${gold} text-[15px]`}>5 of 5 live · finish or delete one</button>}
-      </div>
+      {shown.length > 0 && <div className="sticky bottom-0 bg-ground pt-2.5 pb-4">{newButton}</div>}
     </div>
   )
 }
