@@ -112,7 +112,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
         </button>
         <span className="whitespace-nowrap text-[13px] font-semibold text-muted">{won}W · {lost}L</span>
         {outOfSync === false && (
-          <span role="img" aria-label="Synced" className="flex items-center rounded-full bg-[#12301F] p-1 text-up">
+          <span role="img" aria-label="Synced" className="ml-1 flex items-center rounded-full bg-[#12301F] p-1 text-up">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
           </span>
         )}
