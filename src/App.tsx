@@ -55,10 +55,10 @@ export default function App({ baseline }: { baseline: MarketFile }) {
   const done = screen.name === 'result' && battles.find((b) => b.id === screen.battleId)
   // Result cards: checked every second so a card pops up as the clock passes finishAt.
   const [now, setNow] = useState(() => localClock(new Date()))
-  // Display-only market moment: always ticks, never rewinds (max with the last one shown).
+  // Display-only market moment: always ticks; may jump back ~6h a few times a day (display only, by design).
   const [moment, setMoment] = useState(() => displayMoment(market, Date.now()))
   useEffect(() => {
-    const tick = () => (setNow(localClock(new Date())), setMoment((m) => Math.max(m, displayMoment(market, Date.now()))))
+    const tick = () => (setNow(localClock(new Date())), setMoment(displayMoment(market, Date.now())))
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
