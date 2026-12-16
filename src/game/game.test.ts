@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { TICKERS, type Bars } from '../data/market'
-import { battle as battleOrNull, canStart, replayOpen, deleteBattle, evaluate, liveBattles, pendingResults, playableDays, record, rivalLoadout, validateLoadout } from './game'
+import type { Battle } from './game'
+import { battle as battleOrNull, displayedBattle, canStart, displayMoment, replayOpen, deleteBattle, evaluate, liveBattles, pendingResults, playableDays, record, rivalLoadout, validateLoadout } from './game'
 
 // The fixtures below always hold the start day, so the view is never null.
 const battle = (...a: Parameters<typeof battleOrNull>) => battleOrNull(...a)!
@@ -258,4 +259,70 @@ test('a session never replays before it is published (22:30 UTC on its date), on
     ['2026-12-16T09:30', '2026-12-17T09:30', '2026-12-18T09:30', '2026-12-21T09:30', '2026-12-22T09:30'])
   // Sydney (UTC+11): published exactly at 09:30 local, not before it.
   expect(open('2026-12-14', 660)).toBe('2026-12-15T09:30')
+})
+
+// displayMoment returns ET wall-clock ms (the New York date and time written as if UTC). Dec 2026 is EST (UTC-5).
+const et = (d: number, h: number, m = 0) => Date.UTC(2026, 11, d, h, m)
+const utc = (d: number, h: number, m = 0) => et(d, h + 5, m)
+const sessions = (...days: number[]) => ({ days: Object.fromEntries(days.map((d) => [`2026-12-${d}`, d1])) })
+
+test('displayMoment is now while the market is open on a session in the data', () => {
+  expect(displayMoment(sessions(14, 15), utc(15, 11, 7))).toBe(et(15, 11, 7))
+})
+
+test('displayMoment steps back 6 hours at a time after the close', () => {
+  expect(displayMoment(sessions(14, 15), utc(15, 16, 30))).toBe(et(15, 10, 30)) // Tuesday published
+  // Tuesday not published yet: 10:30, 04:30 Tue, 22:30, 16:30 Mon (shut), then Mon 10:30
+  expect(displayMoment(sessions(14), utc(15, 16, 30))).toBe(et(14, 10, 30))
+  // Also while Tuesday trades: Tue 11:00 not in the data gives Mon 11:00
+  expect(displayMoment(sessions(14), utc(15, 11))).toBe(et(14, 11))
+})
+
+test('displayMoment on Saturday falls into Friday\'s session', () => {
+  expect(displayMoment(sessions(17, 18), utc(19, 12))).toBe(et(18, 12))
+})
+
+test('displayMoment follows daylight saving time', () => {
+  const july = { days: { '2026-07-14': d1 } }
+  expect(displayMoment(july, Date.UTC(2026, 6, 14, 15))).toBe(Date.UTC(2026, 6, 14, 11)) // 15:00 UTC = 11:00 EDT
+})
+
+test('displayMoment gives up after 60 days and shows the newest session\'s close', () => {
+  const old = { days: { '2026-09-01': d1, '2026-09-02': d1 } }
+  expect(displayMoment(old, utc(15, 11))).toBe(Date.UTC(2026, 8, 2, 16))
+})
+
+const live: Battle = { id: 'b', rivalId: 'r', startDay: '2026-12-14', loadout }
+
+test('displayedBattle shows a Live Battle at a market moment, and the start values before the start open', () => {
+  const market = { days: { '2026-12-11': d1, '2026-12-14': d1, '2026-12-15': day({ TSLA: flat(100), NVDA: [10, 11, 11, 11, 11, 11, 11, 12] }) } }
+  const at = (m: number) => displayedBattle(live, market, rival, m, now)!
+  near(at(et(15, 10)).ratio, 1.025) // NVDA halfway from 10 to 11
+  expect(at(et(15, 10)).log.map((l) => l.time)).toEqual(['09:30'])
+  const close = at(et(15, 10, 30))
+  expect([close.day, close.sessionDate]).toEqual([2, '2026-12-15'])
+  near(close.ratio, 1.05)
+  expect(close.log.map((l) => l.time)).toEqual(['09:30', '10:30'])
+  const before = at(et(11, 12))
+  expect([before.day, before.ratio, before.you.dayPct]).toEqual([1, 1, 0])
+})
+
+test('displayedBattle keeps a Live Battle live past the line until its real finish passes', () => {
+  // NVDA 10 -> 30 by 10:30: you reach 150% at 10:00 market time
+  const market = { days: { '2026-12-14': d1, '2026-12-15': day({ TSLA: flat(100), NVDA: [10, 30, 30, 30, 30, 30, 30, 30] }) } }
+  const v = displayedBattle(live, market, rival, et(15, 11), 0)!
+  expect(v.state).toBe('live')
+  near(v.ratio, 1.5)
+})
+
+test('displayedBattle freezes a Won/Lost Battle at its finish values, whatever the moment or new data', () => {
+  const market = { days: { '2026-12-14': d1, '2026-12-15': day({ TSLA: flat(100), NVDA: [10, 30, 30, 30, 30, 30, 30, 30] }) } }
+  const { finishAt, outcome } = evaluate(live, market, rival, Infinity)
+  const won = { ...live, finishAt, outcome }
+  const later = { days: { ...market.days, '2026-12-16': day({ TSLA: flat(100), NVDA: flat(1) }) } }
+  for (const [m, mk] of [[et(15, 9, 45), market], [et(16, 15), later]] as const) {
+    const v = displayedBattle(won, mk, rival, m, Infinity)!
+    expect([v.state, v.day, v.sessionDate]).toEqual(['won', 2, '2026-12-15'])
+    near(v.ratio, 1.5)
+  }
 })

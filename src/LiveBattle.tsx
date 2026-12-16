@@ -1,57 +1,60 @@
-// Live battle screen: reads the Battle at the local clock, once a second.
-import { useEffect, useState } from 'react'
-import { localClock, replayOpen, type BattleView } from './game/game'
+// Live battle screen: the Battle at the display moment (US market time), once a second.
+import type { BattleView } from './game/game'
+import { useJitter } from './jitter'
 import { Back } from './NewBattle'
 
 const signed = (v: number, s: string) => (v >= 0 ? '+' : '−') + s
 export const fmtPct = (f: number) => signed(f, `${Math.abs(f * 100).toFixed(2)}%`)
 export const fmtUsd = (v: number) => signed(v, `$${(Math.abs(v) / 1e9).toFixed(2)}B`)
+export const fmtRatio = (r: number) => `${(r * 100).toFixed(2)}%`
+const fmtB = (v: number) => `$${(v / 1e9).toFixed(2)}B`
+// A figure to two decimals (step = one unit of the last decimal), nudged while it sits still on a Live Battle.
+export function Num({ v, step, fmt, live }: { v: number; step: number; fmt: (v: number) => string; live: boolean }) {
+  return <>{fmt(useJitter(v, step, live))}</>
+}
 export const tone = (v: number) => (v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-muted')
 
 const DAY = 864e5
 const pad = (n: number) => String(Math.floor(n)).padStart(2, '0')
 const HOURS = ['09:30', '10:30', '11:30', '12:30', '13:30', '14:30', '16:00']
 
-// view: the Battle at a local wall-clock time (see localClock).
+// view: the Battle at market moment `moment` (ET wall-clock ms, see displayMoment), which App ticks.
 // nav: the prev/next bar shown under the header (App omits it with one Live Battle).
-export function LiveBattle({ view: at, rivalName, onBack, nav }: { view: (localNow: number) => BattleView | null; rivalName: string; onBack: () => void; nav?: React.ReactNode }) {
-  const [now, setNow] = useState(() => localClock(new Date()))
-  useEffect(() => {
-    const id = setInterval(() => setNow(localClock(new Date())), 1000)
-    return () => clearInterval(id)
-  }, [])
-  const view = at(now)
+export function LiveBattle({ view, moment, rivalName, onBack, nav }: { view: BattleView | null; moment: number; rivalName: string; onBack: () => void; nav?: React.ReactNode }) {
   if (!view) return <p className="pt-6 text-muted">Loading this battle…</p>
-  const sec = (now % DAY) / 1000 // seconds since local midnight
-  const into = sec - 9.5 * 3600 // seconds since 09:30
-  const today = Math.floor(replayOpen(view.sessionDate) / DAY) === Math.floor(now / DAY)
+  const sec = (moment % DAY) / 1000 // seconds since ET midnight
+  const day = new Date(moment).toISOString().slice(0, 10)
+  // Before the start session: before the bell; past the shown session (a finished Battle): closed.
+  const into = day < view.sessionDate ? -1 : day > view.sessionDate ? 6.5 * 3600 : sec - 9.5 * 3600 // seconds since 09:30
   const left = 6.5 * 3600 - into
-  const bell = !today ? 'No replay today' : into < 0 ? 'Bell at 09:30' : left > 0 ? `Bell at 16:00 · ${Math.floor(left / 3600)}h ${pad((left % 3600) / 60)}m left` : 'Closed'
-  const done = today ? Math.min(1, Math.max(0, into / (6.5 * 3600))) : 1
-  const hour = today && into >= 0 && left > 0 ? HOURS[Math.min(6, Math.floor(into / 3600))] : ''
+  const bell = into < 0 ? 'Bell at 09:30' : left > 0 ? `Bell at 16:00 · ${Math.floor(left / 3600)}h ${pad((left % 3600) / 60)}m left` : 'Closed'
+  const done = Math.min(1, Math.max(0, into / (6.5 * 3600)))
+  const hour = into >= 0 && left > 0 ? HOURS[Math.min(6, Math.floor(into / 3600))] : ''
   const date = new Date(`${view.sessionDate}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   // Progress bar: 50% at the left edge, 100% in the middle, 150% at the right.
   const pos = Math.min(100, Math.max(0, (view.ratio - 0.5) * 100))
+  const live = view.state === 'live'
+  const pc = (v: number) => <Num v={v} step={1e-4} fmt={fmtPct} live={live} />
   const card = (label: string, side: BattleView['you'], you: boolean, leads: boolean) => (
     <div className={`relative rounded-[14px] border-2 p-3.5 ${you ? 'border-you bg-[#0F2140]' : 'border-rival bg-[#2A1708]'}`}>
       {leads && <div className={`absolute -top-2.5 right-2.5 rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wider text-ground ${you ? 'bg-you' : 'bg-rival'}`}>LEADS</div>}
       <div className={`font-display text-[13px] font-bold tracking-widest uppercase ${you ? 'text-[#8CC4FF]' : 'text-[#FFB27D]'}`}>{label}</div>
-      <div className={`mt-1.5 font-display text-[30px] font-bold ${tone(side.dayPct)}`}>{fmtPct(side.dayPct)}</div>
-      <div className="text-[13px] text-[#C7CEE3]">{fmtUsd(side.dayDollars)} today</div>
-      <div className="mt-1 text-xs text-muted">${(side.fortune / 1e9).toFixed(1)}B · {fmtPct(side.totalPct)} total</div>
+      <div className={`mt-1.5 font-display text-[30px] font-bold ${tone(side.dayPct)}`}>{pc(side.dayPct)}</div>
+      <div className="text-[13px] text-[#C7CEE3]"><Num v={side.dayDollars} step={1e7} fmt={fmtUsd} live={live} /> today</div>
+      <div className="mt-1 text-xs text-muted"><Num v={side.fortune} step={1e7} fmt={fmtB} live={live} /> · {pc(side.totalPct)} total</div>
     </div>
   )
   return (
     <div>
       <div className="flex items-center gap-2 pt-1">
         <Back onClick={onBack} label="Back to battles" />
-        {view.state === 'live' && <span className="h-2 w-2 rounded bg-[#FF5C5C]" />}
+        {live && <span className="h-2 w-2 rounded bg-[#FF5C5C]" />}
         <span className="font-display text-[15px] font-bold tracking-widest uppercase">{view.state} · Day {view.day} · {date}</span>
       </div>
       {nav}
       <div className="mt-3.5">
         <div className="flex items-baseline justify-between">
-          <div className="font-display text-[34px] font-bold leading-none tabular-nums">{pad(sec / 3600)}:{pad((sec % 3600) / 60)}<span className="text-xl text-muted">:{pad(sec % 60)}</span></div>
+          <div className="font-display text-[34px] font-bold leading-none tabular-nums">{pad(sec / 3600)}:{pad((sec % 3600) / 60)}<span className="text-xl text-muted">:{pad(sec % 60)} ET</span></div>
           <div className="text-[13px] text-muted">{bell}</div>
         </div>
         <div className="mt-3 h-2 rounded bg-line"><div className="h-2 rounded bg-gold" style={{ width: `${done * 100}%` }} /></div>
@@ -66,7 +69,7 @@ export function LiveBattle({ view: at, rivalName, onBack, nav }: { view: (localN
       <div className="mt-3.5 rounded-[14px] border border-line bg-panel p-3">
         <div className="flex items-baseline justify-between">
           <span className="font-display text-[13px] font-bold tracking-wider">BATTLE</span>
-          <span className="text-[13px] text-[#C7CEE3]">You're at <b className="text-text">{Math.round(view.ratio * 100)}%</b> of {rivalName}'s fortune</span>
+          <span className="text-[13px] text-[#C7CEE3]">You're at <b className="text-text"><Num v={view.ratio} step={1e-4} fmt={fmtRatio} live={live} /></b> of {rivalName}'s fortune</span>
         </div>
         <div className="relative mt-3 h-2 rounded bg-line">
           <div className="absolute -top-[3px] left-1/2 -ml-px h-3.5 w-0.5 bg-[#4A5370]" />
@@ -80,7 +83,7 @@ export function LiveBattle({ view: at, rivalName, onBack, nav }: { view: (localN
       <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
         {view.slots.map((s) => (
           <div key={s.symbol} className="rounded-lg bg-panel px-2 py-1.5 text-xs">
-            <b className="text-you">{s.symbol}</b> <span className={tone(s.dayPct)}>{fmtPct(s.dayPct)}</span>
+            <b className="text-you">{s.symbol}</b> <span className={tone(s.dayPct)}>{pc(s.dayPct)}</span>
           </div>
         ))}
         <span className="flex items-center gap-1 px-2 text-xs text-[#7F8AAD]">
