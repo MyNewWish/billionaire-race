@@ -6,13 +6,17 @@ import { Back } from './NewBattle'
 import { play } from './sound'
 
 const signed = (v: number, s: string) => (v >= 0 ? '+' : '−') + s
-export const fmtPct = (f: number) => signed(f, `${Math.abs(f * 100).toFixed(2)}%`)
-export const fmtUsd = (v: number) => signed(v, `$${(Math.abs(v) / 1e9).toFixed(2)}B`)
-export const fmtRatio = (r: number) => `${(r * 100).toFixed(2)}%`
-const fmtB = (v: number) => `$${(v / 1e9).toFixed(2)}B`
-// A figure to two decimals (step = one unit of the last decimal), nudged while it sits still on a Live Battle.
-export function Num({ v, step, fmt, live }: { v: number; step: number; fmt: (v: number) => string; live: boolean }) {
-  return <>{fmt(useJitter(v, step, live))}</>
+// d: decimals shown. Live figures use LIVE_D so they visibly tick; frozen ones keep 2.
+export const LIVE_D = 4
+export const fmtPct = (f: number, d = 2) => signed(f, `${Math.abs(f * 100).toFixed(d)}%`)
+export const fmtUsd = (v: number, d = 2) => signed(v, `$${(Math.abs(v) / 1e9).toFixed(d)}B`)
+export const fmtRatio = (r: number, d = 2) => `${(r * 100).toFixed(d)}%`
+const fmtB = (v: number, d = 2) => `$${(v / 1e9).toFixed(d)}B`
+// Steps of one unit in the last live decimal: for a fraction shown as % and for dollars shown as $B.
+export const PCT_STEP = 10 ** -(LIVE_D + 2), USD_STEP = 10 ** (9 - LIVE_D)
+// A live figure (step = one unit of the last decimal), nudged while it sits still on a Live Battle.
+export function Num({ v, step, fmt, live }: { v: number; step: number; fmt: (v: number, d: number) => string; live: boolean }) {
+  return <>{fmt(useJitter(v, step, live), LIVE_D)}</>
 }
 export const tone = (v: number) => (v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-muted')
 
@@ -38,14 +42,14 @@ export function LiveBattle({ view, moment, rivalName, onBack, nav }: { view: Bat
   const date = new Date(`${view.sessionDate}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   // Progress bar: 50% at the left edge, 100% in the middle, 150% at the right.
   const pos = Math.min(100, Math.max(0, (view.ratio - 0.5) * 100))
-  const pc = (v: number) => <Num v={v} step={1e-4} fmt={fmtPct} live={live} />
+  const pc = (v: number) => <Num v={v} step={PCT_STEP} fmt={fmtPct} live={live} />
   const card = (label: string, side: BattleView['you'], you: boolean, leads: boolean) => (
     <div className={`relative rounded-[14px] border-2 p-3.5 ${you ? 'border-you bg-[#0F2140]' : 'border-rival bg-[#2A1708]'}`}>
       {leads && <div className={`absolute -top-2.5 right-2.5 rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wider text-ground ${you ? 'bg-you' : 'bg-rival'}`}>LEADS</div>}
       <div className={`font-display text-[13px] font-bold tracking-widest uppercase ${you ? 'text-[#8CC4FF]' : 'text-[#FFB27D]'}`}>{label}</div>
       <div className={`mt-1.5 font-display text-[30px] font-bold ${tone(side.dayPct)}`}>{pc(side.dayPct)}</div>
-      <div className="text-[13px] text-[#C7CEE3]"><Num v={side.dayDollars} step={1e7} fmt={fmtUsd} live={live} /> today</div>
-      <div className="mt-1 text-xs text-muted"><Num v={side.fortune} step={1e7} fmt={fmtB} live={live} /> · {pc(side.totalPct)} total</div>
+      <div className="text-[13px] text-[#C7CEE3]"><Num v={side.dayDollars} step={USD_STEP} fmt={fmtUsd} live={live} /> today</div>
+      <div className="mt-1 text-xs text-muted"><Num v={side.fortune} step={USD_STEP} fmt={fmtB} live={live} /> · {pc(side.totalPct)} total</div>
     </div>
   )
   return (
@@ -73,7 +77,7 @@ export function LiveBattle({ view, moment, rivalName, onBack, nav }: { view: Bat
       <div className="mt-3.5 rounded-[14px] border border-line bg-panel p-3">
         <div className="flex items-baseline justify-between">
           <span className="font-display text-[13px] font-bold tracking-wider">BATTLE</span>
-          <span className="text-[13px] text-[#C7CEE3]">You're at <b className="text-text"><Num v={view.ratio} step={1e-4} fmt={fmtRatio} live={live} /></b> of {rivalName}'s fortune</span>
+          <span className="text-[13px] text-[#C7CEE3]">You're at <b className="text-text"><Num v={view.ratio} step={PCT_STEP} fmt={fmtRatio} live={live} /></b> of {rivalName}'s fortune</span>
         </div>
         <div className="relative mt-3 h-2 rounded bg-line">
           <div className="absolute -top-[3px] left-1/2 -ml-px h-3.5 w-0.5 bg-[#4A5370]" />

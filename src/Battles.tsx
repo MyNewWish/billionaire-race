@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { type Battle, type BattleView } from './game/game'
 import { gold, longDate, type RivalInfo } from './NewBattle'
-import { fmtRatio, Num } from './LiveBattle'
+import { fmtRatio, Num, PCT_STEP } from './LiveBattle'
 
 const PILL = { live: 'bg-[#3A1414] text-down', won: 'bg-[#12301F] text-up', lost: 'bg-[#2A1E24] text-[#C7A3AE]' }
 
@@ -68,7 +68,7 @@ export function Battles({ battles, rival, view, canStart, onOpen, onDelete, onNe
                   </div>
                   <div className="mt-1.5 flex justify-between text-[11px] font-semibold">
                     <span className="text-down">Lose 50%</span>
-                    <span className={live ? 'text-text' : v.state === 'won' ? 'text-up' : 'text-down'}>{live ? <>You <Num v={v.ratio} step={1e-4} fmt={fmtRatio} live /> of {r.short}</> : `Ended at ${pct}%`}</span>
+                    <span className={live ? 'text-text' : v.state === 'won' ? 'text-up' : 'text-down'}>{live ? <>You <Num v={v.ratio} step={PCT_STEP} fmt={fmtRatio} live /> of {r.short}</> : `Ended at ${pct}%`}</span>
                     <span className="text-up">Win 150%</span>
                   </div>
                 </div>
