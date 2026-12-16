@@ -84,6 +84,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
 
   const lives = liveBattles(battles, now).reverse() // newest first, as in the list
   const { won, lost } = record(battles, now)
+  const empty = !battles.some((b) => !b.deleted) // no Battles to list: home is Pick rival
   return (
     <div className="mx-auto min-h-screen max-w-[430px] px-4">
       <header className="flex items-center justify-between border-b border-line py-4">
@@ -118,16 +119,16 @@ export default function App({ baseline }: { baseline: MarketFile }) {
         </p>
       )}
       {screen.name === 'intro' && <Intro onStart={() => (finishIntro(localStorage), unlock(), home())} />}
-      {screen.name === 'home' && (
+      {screen.name === 'home' && !empty && (
         <Battles battles={battles} rival={rival} canStart={canStart(battles, localClock(new Date()))}
           view={shown}
           onOpen={(b, state) => setScreen(state === 'live' ? { name: 'live', battleId: b.id } : { name: 'result', battleId: b.id })}
           onDelete={(id) => setBattles(saveBattles(deleteBattle(battles, id, localClock(new Date()))))}
           onNew={() => setScreen({ name: 'rival' })} />
       )}
-      {screen.name === 'rival' && (
+      {(screen.name === 'rival' || (screen.name === 'home' && empty)) && (
         <ChooseRival rivals={rivals} market={market} onPick={(rivalId) => setScreen({ name: 'day', rivalId })}
-          onBack={home} />
+          onBack={empty ? undefined : home} />
       )}
       {screen.name === 'day' && (
         <ChooseDay market={market} onBack={() => setScreen({ name: 'rival' })}

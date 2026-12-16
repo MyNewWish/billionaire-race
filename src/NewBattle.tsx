@@ -1,7 +1,7 @@
 // The 3-step new-battle flow: choose rival, choose start day, equip loadout.
 import { useState } from 'react'
 import { TICKERS, type MarketFile } from './data/market'
-import { playableDays, rivalLoadout, validateLoadout, type Loadout, type Rival } from './game/game'
+import { playableDays, rivalLoadout, type Loadout, type Rival } from './game/game'
 
 export type RivalInfo = Rival & { name: string; short: string }
 
@@ -126,11 +126,9 @@ const COLORS = ['#4DA3FF', '#7C6BFF', '#2EC4B6', '#E05BB5', '#8FD14F']
 
 export function Equip({ rival, market, startDay, onFight, onBack }: { rival: RivalInfo; market: MarketFile; startDay: string; onFight: (l: Loadout) => void; onBack: () => void }) {
   const [slots, setSlots] = useState<({ symbol: string; hp: number } | null)[]>([null, null, null, null, null])
-  const [cashHp, setCashHp] = useState(0)
   const r = rivalLoadout(rival, market, startDay)
+  const cashHp = 100 - slots.reduce((t, s) => t + (s?.hp ?? 0), 0) // Cash takes whatever HP the stocks don't use
   const loadout = { slots: slots.filter((s) => s !== null && s.hp > 0) as Loadout['slots'], cashHp }
-  const total = slots.reduce((t, s) => t + (s?.hp ?? 0), cashHp)
-  const ready = validateLoadout(loadout) === null
   const taken = slots.flatMap((s) => (s ? [s.symbol] : []))
   const nextFree = (from: number) => {
     for (let k = 1; k <= TICKERS.length; k++) {
@@ -145,7 +143,7 @@ export function Equip({ rival, market, startDay, onFight, onBack }: { rival: Riv
     <>
       <button className={step} aria-label={`Less HP for ${sym}`} disabled={hp === 0} onClick={() => set(hp - 5)}>−</button>
       <div className="w-[34px] text-center font-display text-[17px] font-bold">{hp}</div>
-      <button className={step} aria-label={`More HP for ${sym}`} disabled={total >= 100} onClick={() => set(hp + 5)}>+</button>
+      <button className={step} aria-label={`More HP for ${sym}`} disabled={cashHp === 0} onClick={() => set(hp + 5)}>+</button>
     </>
   )
   return (
@@ -158,10 +156,7 @@ export function Equip({ rival, market, startDay, onFight, onBack }: { rival: Riv
       <div className="mt-1.5 text-[13px] text-muted">
         {rival.short} brings {r.slots.map((s) => <b key={s.symbol} className="text-[#FF9E5E]">{s.symbol} {pct(s.weight)}</b>)} + <b className="text-[#C7CEE3]">Shield {pct(r.shield)}</b> · {longDate(startDay)}
       </div>
-      <div className="mt-3 flex justify-between text-[13px] font-bold">
-        <span className="font-display tracking-wider">HP</span>
-        <span className={total === 100 ? 'text-up' : 'text-[#FFC85C]'}>{total === 100 ? '100 / 100 · ready' : `${total} / 100 · ${100 - total} left`}</span>
-      </div>
+      <div className="mt-3 font-display text-[13px] font-bold tracking-wider">HP</div>
       <div className="mt-1.5 flex h-3.5 gap-0.5 overflow-hidden rounded-[7px] bg-line">
         {slots.map((s, i) => s && s.hp > 0 && <div key={i} style={{ width: `${s.hp}%`, background: COLORS[i] }} />)}
         {cashHp > 0 && <div className="bg-[#7F8AAD]" style={{ width: `${cashHp}%` }} />}
@@ -185,15 +180,13 @@ export function Equip({ rival, market, startDay, onFight, onBack }: { rival: Riv
         <div className="flex h-12 items-center gap-1.5 rounded-[10px] border border-line bg-panel pr-1 pl-1.5">
           <div className="flex h-[34px] w-[58px] items-center justify-center rounded-[7px] bg-[#3A4360] font-display text-xs font-bold">CASH</div>
           <div className="flex-1 text-xs text-muted">Never moves</div>
-          {hpRow(cashHp, setCashHp, 'Cash')}
-          <div className="w-8" />
+          <div className="w-[34px] text-center font-display text-[17px] font-bold">{cashHp}</div>
+          <div className="w-[78px]" /> {/* lines Cash up with the stock HP column */}
         </div>
       </div>
       <div className="mt-2.5 text-xs text-[#7F8AAD]">Tap a stock badge to swap it for the next one.</div>
       <div className="py-5">
-        <button className={gold} disabled={!ready} onClick={() => onFight(loadout)}>
-          {ready ? 'Fight' : `Assign ${100 - total} more HP to fight`}
-        </button>
+        <button className={gold} onClick={() => onFight(loadout)}>Fight</button>
       </div>
     </div>
   )
