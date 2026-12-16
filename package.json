@@ -1,6 +1,7 @@
 {
   "name": "billionaire-race",
   "private": true,
+  "description": "A free stock-market battle game: pick a billionaire, equip real stocks, and beat their fortune one trading day at a time.",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,4 +1,5 @@
 // How to play: page 1 (the hook) on the first start, page 2 (the rules) from it or the header's ? button.
+import { useEffect } from 'react'
 import { gold } from './NewBattle'
 
 const RULES: [string, React.ReactNode][] = [
@@ -11,6 +12,7 @@ const RULES: [string, React.ReactNode][] = [
 ]
 
 export function Intro({ page, onNext, onStart }: { page: 1 | 2; onNext: () => void; onStart: () => void }) {
+  useEffect(() => { scrollTo(0, 0) }, [page]) // the rules open at their top, not where page 1 was scrolled
   if (page === 1) return (
     <div className="pt-4 pb-6">
       <div className="text-xs font-bold tracking-[0.12em] text-gold">HOW TO PLAY</div>
@@ -19,7 +21,7 @@ export function Intro({ page, onNext, onStart }: { page: 1 | 2; onNext: () => vo
       <div className="mt-4 flex items-center justify-between rounded-[14px] border border-line bg-panel px-4 py-3 font-display font-bold">
         <span className="text-[22px] text-you">YOU</span>
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gold text-[#1A1405]" role="img" aria-label="versus">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 4l11 11M20 4 9 15M13 17l4-4M11 17l-4-4M16 16l4 4M8 16l-4 4" /></svg>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path strokeWidth="1" strokeLinejoin="round" d="M2.5 2.5 16.9 15.1 15.1 16.9zM21.5 2.5 7.1 15.1 8.9 16.9z" /><path d="M13.6 18.4 18.4 13.6M16 16l3 3M10.4 18.4 5.6 13.6M8 16l-3 3" /><circle cx="20" cy="20" r="1.8" stroke="none" /><circle cx="4" cy="20" r="1.8" stroke="none" /></svg>
         </span>
         <span className="text-[22px] text-rival">MUSK</span>
       </div>
