@@ -18,7 +18,7 @@ const saveBattles = (list: Battle[]) => (localStorage.setItem('battles', JSON.st
 
 // Which screen is open; 'home' is the Your battles list.
 type Screen =
-  | { name: 'intro' }
+  | { name: 'intro'; page: 1 | 2 }
   | { name: 'home' }
   | { name: 'rival' }
   | { name: 'day'; rivalId: string }
@@ -54,7 +54,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
     return { ...b, finishAt, outcome }
   }
   useEffect(() => { setBattles((list) => saveBattles(list.map(withResult))) }, [market])
-  const [screen, setScreen] = useState<Screen>(() => (showIntro(localStorage) ? { name: 'intro' } : { name: 'home' }))
+  const [screen, setScreen] = useState<Screen>(() => (showIntro(localStorage) ? { name: 'intro', page: 1 } : { name: 'home' }))
   const home = () => setScreen({ name: 'home' })
   // Browsers only allow audio after a user gesture: any tap or keypress unlocks it.
   useEffect(() => {
@@ -98,7 +98,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
           Beat the <span className="text-gold">Billionaire</span>
         </h1>
         <div className="ml-auto flex items-center">
-        <button onClick={() => setScreen({ name: 'intro' })} aria-label="How to play" className={icon}>
+        <button onClick={() => setScreen({ name: 'intro', page: 2 })} aria-label="How to play" className={icon}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></svg>
         </button>
         <button onClick={onShare} aria-label="Share" className={icon}>
@@ -127,7 +127,7 @@ export default function App({ baseline }: { baseline: MarketFile }) {
           Couldn't fetch new data. You can still play every day up to {shortDate(lastDay)}.
         </p>
       )}
-      {screen.name === 'intro' && <Intro onStart={() => (finishIntro(localStorage), unlock(), home())} />}
+      {screen.name === 'intro' && <Intro page={screen.page} onNext={() => setScreen({ name: 'intro', page: 2 })} onStart={() => (finishIntro(localStorage), unlock(), home())} />}
       {screen.name === 'home' && !empty && (
         <Battles battles={battles} rival={rival} canStart={canStart(battles, localClock(new Date()))}
           view={shown}
