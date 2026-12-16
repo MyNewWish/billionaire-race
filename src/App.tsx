@@ -9,6 +9,7 @@ import { LiveBattle } from './LiveBattle'
 import { Result, ResultCard } from './Result'
 import { Intro } from './Intro'
 import { finishIntro, setSound, showIntro, soundOn } from './prefs'
+import { share } from './share'
 import { unlock } from './sound'
 
 const rivals = rivalsFile.rivals as unknown as RivalInfo[]
@@ -63,6 +64,8 @@ export default function App({ baseline }: { baseline: MarketFile }) {
   }, [])
   const [sound, setSoundState] = useState(() => soundOn(localStorage))
   const toggleSound = () => (setSound(localStorage, !sound), setSoundState(!sound))
+  const [copied, setCopied] = useState(false)
+  const onShare = () => share(navigator).then((r) => r === 'copied' && (setCopied(true), setTimeout(() => setCopied(false), 2000)))
   const icon = 'flex size-9 items-center justify-center rounded-full text-muted hover:text-text'
   const open = screen.name === 'live' && battles.find((b) => b.id === screen.battleId)
   const done = screen.name === 'result' && battles.find((b) => b.id === screen.battleId)
@@ -87,31 +90,37 @@ export default function App({ baseline }: { baseline: MarketFile }) {
   const empty = !battles.some((b) => !b.deleted) // no Battles to list: home is Pick rival
   return (
     <div className="mx-auto min-h-screen max-w-[430px] px-4">
-      <header className="flex items-center justify-between border-b border-line py-4">
-        <h1 className="font-display text-xl font-bold uppercase tracking-wide">
+      <header className="relative flex items-center gap-1 border-b border-line py-4">
+        <a href="https://mynewwish.com/" aria-label="MyNewWish home" className={icon}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h14V9" /><path d="M10 21v-6h4v6" /></svg>
+        </a>
+        <h1 className="font-display text-lg min-[400px]:text-xl font-bold uppercase tracking-wide">
           Beat the <span className="text-gold">Billionaire</span>
         </h1>
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex items-center">
         <button onClick={() => setScreen({ name: 'intro' })} aria-label="How to play" className={icon}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></svg>
+        </button>
+        <button onClick={onShare} aria-label="Share" className={icon}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></svg>
         </button>
         <button onClick={toggleSound} aria-label="Sound" aria-pressed={sound} className={icon}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" />{sound ? <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /> : <path d="m22 9-6 6M16 9l6 6" />}</svg>
         </button>
         <span className="text-[13px] font-semibold text-muted">{won}W · {lost}L</span>
         {outOfSync === false && (
-          <span className="flex items-center gap-1.5 rounded-full bg-[#12301F] px-2 py-1 text-xs font-semibold text-up">
+          <span role="img" aria-label="Synced" className="flex items-center rounded-full bg-[#12301F] p-1 text-up">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-            Synced
           </span>
         )}
         {outOfSync && (
-          <span className="flex items-center gap-1.5 rounded-full bg-[#3A2A0C] px-2 py-1 text-xs font-semibold text-[#FFC85C]">
+          <span className="flex items-center gap-1 rounded-full bg-[#3A2A0C] px-1.5 py-1 text-xs font-semibold text-[#FFC85C]">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15 6.7L3 16" /><path d="M3 12a9 9 0 0 1 15-6.7L21 8" /><path d="M12 8v5" /><path d="M12 16h.01" /></svg>
             Out of sync
           </span>
         )}
         </div>
+        {copied && <p role="status" className="absolute right-0 top-full z-10 mt-1 rounded-full border border-line bg-panel px-3 py-1 text-xs font-semibold">Link copied</p>}
       </header>
       {outOfSync && lastDay && (
         <p role="status" className="mt-3 rounded-[10px] border border-[#5A4415] bg-[#241C0A] px-3 py-2.5 text-[13px] leading-snug text-[#F3DFAE]">
